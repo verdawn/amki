@@ -1,4 +1,7 @@
 import { useState, useEffect } from 'react'
+import WordImportModal from './admin/WordImportModal'
+import WordExportModal from './admin/WordExportModal'
+import WordSuggestions from './admin/WordSuggestions'
 
 interface Admin {
   id: number
@@ -111,6 +114,15 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, admin, onLogout 
   })
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [uploadingFile, setUploadingFile] = useState(false)
+  
+  // Word import modal state
+  const [showWordImportModal, setShowWordImportModal] = useState(false)
+  
+  // Word export modal state
+  const [showWordExportModal, setShowWordExportModal] = useState(false)
+  
+  // Word suggestions state
+  const [showWordSuggestions, setShowWordSuggestions] = useState(false)
 
   useEffect(() => {
     // Clear messages when tab changes
@@ -868,6 +880,37 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, admin, onLogout 
                 </div>
               </div>
               <div className="flex space-x-4">
+                <button
+                  onClick={() => setShowWordImportModal(true)}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm flex items-center space-x-2"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                  </svg>
+                  <span>단어 가져오기</span>
+                </button>
+                <button
+                  onClick={() => setShowWordExportModal(true)}
+                  className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded text-sm flex items-center space-x-2"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  <span>단어 내보내기</span>
+                </button>
+                <button
+                  onClick={() => setShowWordSuggestions(!showWordSuggestions)}
+                  className={`px-4 py-2 rounded text-sm flex items-center space-x-2 ${
+                    showWordSuggestions
+                      ? 'bg-purple-600 text-white hover:bg-purple-700'
+                      : 'bg-purple-100 text-purple-700 hover:bg-purple-200'
+                  }`}
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                  </svg>
+                  <span>{showWordSuggestions ? '제안 숨기기' : '스마트 제안'}</span>
+                </button>
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
@@ -946,6 +989,21 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, admin, onLogout 
                 </div>
               )}
             </div>
+            
+            {/* Word Suggestions */}
+            {showWordSuggestions && (
+              <div className="mb-6">
+                <WordSuggestions
+                  currentWord={createForm.word}
+                  onAddWord={(word) => {
+                    setCreateForm({ word })
+                    // Optionally auto-submit or just fill the form
+                  }}
+                  token={token}
+                  visible={showWordSuggestions}
+                />
+              </div>
+            )}
             
             {/* Bulk Actions for Words */}
             {words.length > 0 && (
@@ -1620,6 +1678,24 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, admin, onLogout 
             )}
           </div>
         )}
+        
+        {/* Word Import Modal */}
+        <WordImportModal
+          isOpen={showWordImportModal}
+          onClose={() => setShowWordImportModal(false)}
+          onImportComplete={() => {
+            fetchWords() // Refresh word list after import
+            setShowWordImportModal(false)
+          }}
+          token={token}
+        />
+        
+        {/* Word Export Modal */}
+        <WordExportModal
+          isOpen={showWordExportModal}
+          onClose={() => setShowWordExportModal(false)}
+          token={token}
+        />
       </div>
     </div>
   )

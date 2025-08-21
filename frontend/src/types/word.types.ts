@@ -53,3 +53,23 @@ export interface WordsResponse {
   limit?: number
   status_counts?: StatusCounts
 }
+
+// 단어 난이도 분석 관련 타입
+export interface WordDifficultyAnalysis {
+  syllableCount: number
+  letterCount: number
+  isCommonWord: boolean
+  hasComplexSyntax: boolean
+  pronunciationDifficulty: 'easy' | 'medium' | 'hard'
+  semanticComplexity: 'low' | 'medium' | 'high'
+  overallDifficulty: number // 1-10 스케일
+  difficultyFactors: string[]
+}
+
+export interface WordLearningMetrics {
+  averageSuccessRate: number
+  averageStudyTime: number
+  commonMistakes: string[]
+  suggestedStudyMethods: string[]
+  similarWords: string[]
+}

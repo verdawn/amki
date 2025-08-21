@@ -1,6 +1,7 @@
 import React from 'react'
 import type { Word } from '../../types'
 import { Button } from '../ui'
+import { analyzeWordDifficulty, getDifficultyColor, getDifficultyLabel } from '../../utils/wordDifficultyAnalyzer'
 
 interface WordListItemProps {
   word: Word
@@ -77,6 +78,9 @@ const WordListItem: React.FC<WordListItemProps> = ({
 
   const monitoringData = getMonitoringData()
   const wordType = getWordType(word.word)
+  
+  // 난이도 분석
+  const difficultyAnalysis = analyzeWordDifficulty(word)
 
   const completenessScore = () => {
     let score = 0
@@ -129,6 +133,11 @@ const WordListItem: React.FC<WordListItemProps> = ({
                 {/* Word Type Badge */}
                 <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
                   {wordType}
+                </span>
+                
+                {/* Difficulty Badge */}
+                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getDifficultyColor(difficultyAnalysis.overallDifficulty)}`}>
+                  {getDifficultyLabel(difficultyAnalysis.overallDifficulty)} {difficultyAnalysis.overallDifficulty}/10
                 </span>
                 
                 {word.pronunciation && (
