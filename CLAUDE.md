@@ -46,10 +46,43 @@ This project is fully implemented and ready for use. All core features are worki
 ## Running the Application
 
 1. **Start Ollama** (make sure gpt-oss:20b model is available)
-2. **Start Backend**: `cd backend && go run main.go`
+2. **Start Backend**: `cd backend && go run cmd/server/main.go`
 3. **Start Frontend**: `cd frontend && npm run dev`
 
 Access the app at http://localhost:5173
+
+## Documentation Structure
+
+All project documentation is centralized in the `/docs/` directory:
+
+- **docs/README.md** - Backend documentation and API reference
+- **docs/FRONTEND_README.md** - Frontend setup and development guide
+- **docs/BACKUP_GUIDE.md** - Comprehensive backup strategies and procedures
+- **docs/BACKUP_PROCESS.md** - Operational backup processes and troubleshooting
+- **docs/REFACTORING_PLAN.md** - Frontend refactoring documentation
+- **DESIGN.md** - High-level system design and architecture
+- **CLAUDE.md** - This file (project guidance for Claude Code)
+
+## Git Repository
+
+The project is now under version control with Git:
+- Repository initialized at `/home/nem/project/amki/`
+- Comprehensive `.gitignore` for security (excludes .env, .db, backups/, word_list/)
+- Initial commit includes all source code and documentation
+- Environment variables template provided as `.env.example`
+
+## Automated Backup System
+
+Cron jobs are configured for automated database backups:
+- Daily full backup at 02:30 AM
+- Quick backup every 6 hours (00:00, 06:00, 12:00, 18:00)
+- Weekly maintenance on Sunday at 03:00 AM
+- Monthly log rotation on the 1st day at 04:00 AM
+
+Backup commands:
+- `./backend/backup.sh` - Full backup with verification
+- `./backend/backup.sh quick` - Quick binary backup only
+- `go run backend/cmd/backup_db.go` - Go-based backup utility
 
 ## Architecture Notes
 
