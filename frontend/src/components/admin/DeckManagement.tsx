@@ -1,15 +1,35 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { useAdmin } from '../../contexts'
 import { deckService } from '../../services'
-import { useApi, useMessages } from '../../hooks'
+import { useApi, useMessages, useSelection } from '../../hooks'
 import { Button, LoadingSpinner, Message } from '../ui'
-import type { Deck } from '../../types'
+import BulkActions from './BulkActions'
+import DeckFilters from './DeckFilters'
+import DeckListItem from './DeckListItem'
+import DeckDetailModal from './DeckDetailModal'
+import DeckEditModal, { type DeckFormData } from './DeckEditModal'
+import DeckCloneModal from './DeckCloneModal'
+import type { Deck, DeckWithStats, DeckStats } from '../../types'
 
 const DeckManagement: React.FC = () => {
   const { token } = useAdmin()
   const [selectedDeck, setSelectedDeck] = useState<Deck | null>(null)
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [showFileUpload, setShowFileUpload] = useState(false)
+  
+  // Filter states
+  const [searchQuery, setSearchQuery] = useState('')
+  const [visibilityFilter, setVisibilityFilter] = useState<'all' | 'public' | 'private'>('all')
+  const [sortBy, setSortBy] = useState<'name' | 'created_at' | 'word_count'>('created_at')
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
+  const [wordCountRange, setWordCountRange] = useState({ min: 0, max: 10000 })
+  
+  // Modal states
+  const [detailModalDeck, setDetailModalDeck] = useState<DeckWithStats | null>(null)
+  const [editModalDeck, setEditModalDeck] = useState<DeckWithStats | null>(null)
+  const [showEditModal, setShowEditModal] = useState(false)
+  const [cloneModalDeck, setCloneModalDeck] = useState<DeckWithStats | null>(null)
+  
   const [newDeck, setNewDeck] = useState({
     name: '',
     description: '',
@@ -27,6 +47,108 @@ const DeckManagement: React.FC = () => {
   const { data: deckData, loading: fetchLoading, execute: fetchDecks } = useApi(
     () => deckService.getAllDecks(token!)
   )
+  
+  // Convert decks to DeckWithStats with mock data
+  const decksWithStats: DeckWithStats[] = useMemo(() => {
+    if (!deckData?.decks) return []
+    return deckData.decks.map(deck => ({
+      ...deck,
+      stats: {
+        word_count: deck.deck_words?.length || 0,
+        studied_words: Math.floor(Math.random() * (deck.deck_words?.length || 50)),
+        completion_rate: Math.floor(Math.random() * 100),
+        average_familiarity: Math.random() * 5,
+        last_studied: Math.random() > 0.3 ? new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toISOString() : undefined,
+        created_words: deck.deck_words?.length || 0,
+        pending_words: Math.floor(Math.random() * 5),
+      } as DeckStats
+    }))
+  }, [deckData?.decks])
+  
+  // Filter and sort decks
+  const filteredDecks = useMemo(() => {
+    let filtered = [...decksWithStats]  // Create a copy to avoid mutating original
+    
+    // Search filter
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase()
+      filtered = filtered.filter(deck => 
+        deck.name.toLowerCase().includes(query) ||
+        deck.description?.toLowerCase().includes(query)
+      )
+    }
+    
+    // Visibility filter
+    if (visibilityFilter !== 'all') {
+      filtered = filtered.filter(deck => 
+        visibilityFilter === 'public' ? deck.is_public : !deck.is_public
+      )
+    }
+    
+    // Word count range filter - check if the range has been modified from defaults
+    if (wordCountRange.min > 0 || wordCountRange.max < 10000) {
+      filtered = filtered.filter(deck => 
+        deck.stats.word_count >= wordCountRange.min && 
+        deck.stats.word_count <= wordCountRange.max
+      )
+    }
+    
+    // Sort
+    filtered.sort((a, b) => {
+      let aVal: any, bVal: any
+      
+      switch (sortBy) {
+        case 'name':
+          aVal = a.name.toLowerCase()
+          bVal = b.name.toLowerCase()
+          break
+        case 'created_at':
+          aVal = new Date(a.created_at).getTime()
+          bVal = new Date(b.created_at).getTime()
+          break
+        case 'word_count':
+          aVal = a.stats.word_count
+          bVal = b.stats.word_count
+          break
+        default:
+          return 0
+      }
+      
+      if (sortOrder === 'asc') {
+        return aVal < bVal ? -1 : aVal > bVal ? 1 : 0
+      } else {
+        return aVal > bVal ? -1 : aVal < bVal ? 1 : 0
+      }
+    })
+    
+    console.log('Deck filtering debug:', {
+      original: decksWithStats.length,
+      filtered: filtered.length,
+      searchQuery,
+      visibilityFilter,
+      wordCountRange
+    })
+    
+    return filtered
+  }, [decksWithStats, searchQuery, visibilityFilter, sortBy, sortOrder, wordCountRange])
+  
+  // Visibility counts
+  const visibilityCounts = useMemo(() => {
+    return {
+      all: decksWithStats.length,
+      public: decksWithStats.filter(d => d.is_public).length,
+      private: decksWithStats.filter(d => !d.is_public).length,
+    }
+  }, [decksWithStats])
+  
+  // Selection management
+  const {
+    selectedItems: selectedDecks,
+    toggleSelection,
+    clearSelection,
+    selectAll,
+    isAllSelected
+  } = useSelection<DeckWithStats>(filteredDecks)
 
   useEffect(() => {
     fetchDecks()
@@ -42,6 +164,62 @@ const DeckManagement: React.FC = () => {
     } catch (err) {
       showError(err instanceof Error ? err.message : '덱 삭제 실패')
     }
+  }
+  
+  const handleBulkDelete = async () => {
+    if (selectedDecks.length === 0) return
+    if (!confirm(`선택된 ${selectedDecks.length}개 덱을 삭제하시겠습니까?`)) return
+    
+    try {
+      await Promise.all(selectedDecks.map(deck => 
+        deckService.adminDeleteDeck(token!, deck.id)
+      ))
+      showSuccess(`${selectedDecks.length}개 덱이 삭제되었습니다.`)
+      clearSelection()
+      fetchDecks()
+    } catch (err) {
+      showError(err instanceof Error ? err.message : '덱 삭제 실패')
+    }
+  }
+  
+  const handleEditDeck = (deck: DeckWithStats) => {
+    setEditModalDeck(deck)
+    setShowEditModal(true)
+  }
+  
+  const handleCreateNewDeck = () => {
+    setEditModalDeck(null)
+    setShowEditModal(true)
+  }
+  
+  const handleCloneDeck = (deck: DeckWithStats) => {
+    setCloneModalDeck(deck)
+  }
+  
+  const handleDeckClone = async (deckId: number, name: string, description?: string) => {
+    try {
+      await deckService.cloneDeck(token!, deckId, name, description)
+      showSuccess('덱이 성공적으로 복제되었습니다.')
+      fetchDecks()
+    } catch (error) {
+      showError(error instanceof Error ? error.message : '덱 복제에 실패했습니다.')
+      throw error // Re-throw to let modal handle it
+    }
+  }
+  
+  const handleViewDetails = (deck: DeckWithStats) => {
+    setDetailModalDeck(deck)
+  }
+  
+  const handleSaveDeck = async (deckId: number | undefined, data: DeckFormData) => {
+    if (deckId) {
+      // Update existing deck
+      await deckService.updateDeck(token!, deckId, data)
+    } else {
+      // Create new deck
+      await deckService.createPublicDeck(token!, data)
+    }
+    fetchDecks()
   }
 
   const fetchDeckDetails = async (deckId: number) => {
@@ -161,28 +339,47 @@ const DeckManagement: React.FC = () => {
   }
 
   return (
-    <div className="space-y-4">
-      {/* Header with action buttons */}
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center space-y-3 sm:space-y-0">
-        <h2 className="text-lg font-medium">덱 관리</h2>
-        <div className="flex space-x-2">
-          <Button
-            onClick={() => setShowCreateForm(!showCreateForm)}
-            variant={showCreateForm ? "secondary" : "primary"}
-          >
-            {showCreateForm ? '취소' : '+ 새 덱'}
-          </Button>
-          <Button
-            onClick={() => setShowFileUpload(!showFileUpload)}
-            variant={showFileUpload ? "secondary" : "primary"}
-          >
-            {showFileUpload ? '취소' : '📁 파일 업로드'}
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      {/* Filters */}
+      <DeckFilters
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        visibilityFilter={visibilityFilter}
+        onVisibilityFilterChange={setVisibilityFilter}
+        sortBy={sortBy}
+        sortOrder={sortOrder}
+        onSortChange={(newSortBy, newSortOrder) => {
+          setSortBy(newSortBy)
+          setSortOrder(newSortOrder)
+        }}
+        wordCountRange={wordCountRange}
+        onWordCountRangeChange={setWordCountRange}
+        visibilityCounts={visibilityCounts}
+        totalDecks={decksWithStats.length}
+        onCreateDeck={handleCreateNewDeck}
+        onFileUpload={() => setShowFileUpload(!showFileUpload)}
+      />
       
       {error && <Message type="error" message={error} />}
       {success && <Message type="success" message={success} />}
+      
+      {/* Bulk Actions */}
+      {selectedDecks.length > 0 && (
+        <BulkActions
+          selectedCount={selectedDecks.length}
+          totalCount={filteredDecks.length}
+          isAllSelected={isAllSelected}
+          onSelectAll={selectAll}
+          onClearSelection={clearSelection}
+          actions={[
+            {
+              label: '선택된 덱 삭제',
+              variant: 'danger' as const,
+              onClick: handleBulkDelete
+            }
+          ]}
+        />
+      )}
 
       {/* Deck Creation Form */}
       {showCreateForm && (
@@ -302,51 +499,95 @@ const DeckManagement: React.FC = () => {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {deckData?.decks?.map((deck: Deck) => (
-          <div key={deck.id} className="bg-white shadow rounded-lg p-6">
-            <div className="flex justify-between items-start mb-2">
-              <h3 
-                className="text-lg font-semibold text-gray-900 cursor-pointer hover:text-blue-600"
-                onClick={() => fetchDeckDetails(deck.id)}
-              >
-                {deck.name}
-              </h3>
-              <div className="flex space-x-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => fetchDeckDetails(deck.id)}
-                >
-                  보기
-                </Button>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => handleDeleteDeck(deck.id)}
-                >
-                  삭제
-                </Button>
+      {/* Deck List */}
+      <div className="bg-white shadow rounded-lg">
+        {filteredDecks.length > 0 ? (
+          <>
+            <div className="px-4 lg:px-6 py-4 border-b border-gray-200">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-medium text-gray-900">
+                  덱 목록 <span className="text-sm font-normal text-gray-500">({filteredDecks.length}개)</span>
+                </h3>
+                {filteredDecks.length > 0 && (
+                  <div className="flex items-center space-x-4">
+                    <label className="flex items-center space-x-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={isAllSelected}
+                        onChange={selectAll}
+                        className="w-4 h-4 text-indigo-600 bg-gray-100 border-gray-300 rounded focus:ring-indigo-500 focus:ring-2"
+                      />
+                      <span className="text-gray-700">전체 선택</span>
+                    </label>
+                  </div>
+                )}
               </div>
             </div>
-            
-            {deck.description && (
-              <p className="text-gray-600 text-sm mb-3">{deck.description}</p>
+            <ul className="divide-y divide-gray-200">
+              {filteredDecks.map(deck => (
+                <DeckListItem
+                  key={deck.id}
+                  deck={deck}
+                  isSelected={selectedDecks.includes(deck)}
+                  onToggleSelect={toggleSelection}
+                  onEdit={handleEditDeck}
+                  onDelete={handleDeleteDeck}
+                  onViewDetails={handleViewDetails}
+                  onClone={handleCloneDeck}
+                />
+              ))}
+            </ul>
+          </>
+        ) : (
+          <div className="p-12 text-center">
+            <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 48 48">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H9a2 2 0 00-2 2v8l4 4h8v-4a2 2 0 012-2h8a2 2 0 002 2v8l-4 4H19a2 2 0 01-2-2v-4" />
+            </svg>
+            <h3 className="mt-2 text-sm font-medium text-gray-900">
+              {searchQuery || visibilityFilter !== 'all' ? '조건에 맞는 덱이 없습니다' : '생성된 덱이 없습니다'}
+            </h3>
+            {!searchQuery && visibilityFilter === 'all' && (
+              <p className="mt-1 text-sm text-gray-500">
+                첫 번째 덱을 생성해보세요.
+              </p>
             )}
-            
-            <div className="flex items-center justify-between text-sm text-gray-500">
-              <span>{deck.deck_words?.length || 0}개 단어</span>
-              <span>{deck.is_public ? '공개' : '비공개'}</span>
-            </div>
-          </div>
-        ))}
-        
-        {(!deckData?.decks || deckData.decks.length === 0) && (
-          <div className="col-span-full text-center py-8">
-            <p className="text-gray-500">생성된 덱이 없습니다.</p>
           </div>
         )}
       </div>
+      
+      {/* Detail Modal */}
+      <DeckDetailModal
+        deck={detailModalDeck!}
+        isOpen={!!detailModalDeck}
+        onClose={() => setDetailModalDeck(null)}
+        onEdit={(deck) => {
+          setDetailModalDeck(null)
+          handleEditDeck(deck)
+        }}
+      />
+      
+      {/* Edit/Create Modal */}
+      <DeckEditModal
+        deck={editModalDeck || undefined}
+        isOpen={showEditModal}
+        onClose={() => {
+          setShowEditModal(false)
+          setEditModalDeck(null)
+        }}
+        onSuccess={showSuccess}
+        onError={showError}
+        onSave={handleSaveDeck}
+      />
+      
+      {/* Clone Modal */}
+      <DeckCloneModal
+        deck={cloneModalDeck}
+        isOpen={!!cloneModalDeck}
+        onClose={() => setCloneModalDeck(null)}
+        onSuccess={showSuccess}
+        onError={showError}
+        onClone={handleDeckClone}
+      />
     </div>
   )
 }

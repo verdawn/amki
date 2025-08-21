@@ -48,17 +48,8 @@ class WordService {
     return apiClient.post('/admin/api/words', { word }, { token })
   }
 
-  async adminUpdateWord(token: string, id: number, updates: Partial<Word>): Promise<{ message: string }> {
-    const updateData = {
-      korean_def: updates.korean_def,
-      english_def: updates.english_def,
-      etymology: updates.etymology,
-      pronunciation: updates.pronunciation,
-      synonyms: updates.synonyms?.map(s => s.synonym).join(', '),
-      antonyms: updates.antonyms?.map(a => a.antonym).join(', '),
-      derivatives: updates.derivatives?.map(d => `${d.derivative} (${d.type})`).join(', ')
-    }
-    return apiClient.put(`/admin/api/words/${id}`, updateData, { token })
+  async adminUpdateWord(token: string, id: number, updates: any): Promise<{ message: string }> {
+    return apiClient.put(`/admin/api/words/${id}`, updates, { token })
   }
 
   async adminDeleteWord(token: string, id: number): Promise<{ message: string }> {

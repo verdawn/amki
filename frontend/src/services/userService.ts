@@ -10,6 +10,24 @@ class UserService {
     return apiClient.get<User>(`/admin/api/users/${id}`, undefined, { token })
   }
 
+  async createUser(token: string, userData: {
+    username: string
+    email: string
+    password: string
+    is_active?: boolean
+  }): Promise<{ message: string; user: User }> {
+    return apiClient.post('/admin/api/users', userData, { token })
+  }
+
+  async updateUser(token: string, id: number, userData: {
+    username?: string
+    email?: string
+    password?: string
+    is_active?: boolean
+  }): Promise<{ message: string; user: User }> {
+    return apiClient.put(`/admin/api/users/${id}`, userData, { token })
+  }
+
   async deleteUser(token: string, id: number): Promise<{ message: string }> {
     return apiClient.delete(`/admin/api/users/${id}`, { token })
   }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import type { Admin } from '../types'
 import UserManagement from './admin/UserManagement'
 import WordManagement from './admin/WordManagement'
@@ -12,8 +12,40 @@ interface AdminDashboardProps {
 type TabType = 'users' | 'words' | 'decks'
 
 const AdminDashboardNew: React.FC<AdminDashboardProps> = ({ admin, onLogout }) => {
-  const [activeTab, setActiveTab] = useState<TabType>('users')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+
+  // URL에서 탭 상태 읽기
+  const getTabFromURL = (): TabType => {
+    const params = new URLSearchParams(window.location.search)
+    const tab = params.get('tab') as TabType
+    return ['users', 'words', 'decks'].includes(tab) ? tab : 'users'
+  }
+
+  const [activeTab, setActiveTab] = useState<TabType>(getTabFromURL())
+
+  // URL 업데이트 함수
+  const updateURL = (tab: TabType) => {
+    const url = new URL(window.location.href)
+    url.searchParams.set('tab', tab)
+    window.history.replaceState({}, '', url.toString())
+  }
+
+  // 탭 변경 핸들러
+  const handleTabChange = (tab: TabType) => {
+    setActiveTab(tab)
+    updateURL(tab)
+    setSidebarOpen(false)
+  }
+
+  // 페이지 로드 시 URL에서 탭 상태 복원
+  useEffect(() => {
+    const handlePopState = () => {
+      setActiveTab(getTabFromURL())
+    }
+    
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   const tabs: { key: TabType; label: string; icon: string }[] = [
     { key: 'users', label: '사용자 관리', icon: '👥' },
@@ -61,10 +93,7 @@ const AdminDashboardNew: React.FC<AdminDashboardProps> = ({ admin, onLogout }) =
             {tabs.map((tab) => (
               <button
                 key={tab.key}
-                onClick={() => {
-                  setActiveTab(tab.key)
-                  setSidebarOpen(false)
-                }}
+                onClick={() => handleTabChange(tab.key)}
                 className={`w-full flex items-center px-3 py-3 text-left rounded-lg transition-colors ${
                   activeTab === tab.key
                     ? 'bg-indigo-100 text-indigo-700 border-l-4 border-indigo-500'

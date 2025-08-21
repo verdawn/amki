@@ -90,6 +90,8 @@ func main() {
 		// User management
 		adminAPI.GET("/users", controllers.GetAllUsers)
 		adminAPI.GET("/users/:id", controllers.GetUserDetails)
+		adminAPI.POST("/users", controllers.CreateUser)
+		adminAPI.PUT("/users/:id", controllers.UpdateUser)
 		adminAPI.DELETE("/users/:id", controllers.DeleteUser)
 		
 		// Word management
@@ -106,6 +108,7 @@ func main() {
 		adminAPI.POST("/decks/from-file", controllers.CreatePublicDeckFromFile)
 		adminAPI.PUT("/decks/:id", controllers.UpdateDeck)
 		adminAPI.DELETE("/decks/:id", controllers.AdminDeleteDeck)
+		adminAPI.POST("/decks/:id/clone", controllers.CloneDeck)
 		adminAPI.POST("/decks/:id/words", controllers.AddWordsToDeck)
 		adminAPI.DELETE("/decks/:id/words/:word_id", controllers.AdminRemoveWordFromDeck)
 	}

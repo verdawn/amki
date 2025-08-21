@@ -29,3 +29,17 @@ export interface DeckResponse {
   deck: Deck
   message?: string
 }
+
+export interface DeckStats {
+  word_count: number
+  studied_words: number
+  completion_rate: number
+  average_familiarity: number
+  last_studied?: string
+  created_words: number
+  pending_words: number
+}
+
+export interface DeckWithStats extends Deck {
+  stats: DeckStats
+}

@@ -82,6 +82,18 @@ class DeckService {
   async adminRemoveWordFromDeck(token: string, deckId: number, wordId: number): Promise<{ message: string }> {
     return apiClient.delete(`/admin/api/decks/${deckId}/words/${wordId}`, { token })
   }
+
+  async cloneDeck(
+    token: string,
+    deckId: number,
+    newName: string,
+    newDescription?: string
+  ): Promise<{ message: string; deck: Deck }> {
+    return apiClient.post(`/admin/api/decks/${deckId}/clone`, {
+      name: newName,
+      description: newDescription
+    }, { token })
+  }
 }
 
 export const deckService = new DeckService()

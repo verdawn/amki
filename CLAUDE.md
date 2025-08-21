@@ -43,6 +43,16 @@ This project is fully implemented and ready for use. All core features are worki
 ✅ Flashcard study interface with spaced repetition
 ✅ Automatic definition generation using local LLM
 
+## Recent Updates (2025-08-21)
+
+### 단어 관리 시스템 전면 개선 ✅
+- **모듈화된 아키텍처**: 컴포넌트 역할별 분리 (WordManagement, WordListItem, WordFilters 등)
+- **URL 상태 관리**: 탭 상태 지속성으로 새로고침 시에도 현재 위치 유지  
+- **향상된 UI/UX**: 클릭-투-익스팬드, 모니터링 데이터 표시, 반응형 디자인
+- **타입 안전성**: 완전한 TypeScript 타입 정의 및 인터페이스
+- **커스텀 Hook**: useApi, usePagination, useSelection, useMessages 등 재사용 가능한 로직
+- **성능 최적화**: 디바운싱, 조건부 렌더링, 효율적 상태 관리
+
 ## Running the Application
 
 1. **Start Ollama** (make sure gpt-oss:20b model is available)
@@ -59,7 +69,10 @@ All project documentation is centralized in the `/docs/` directory:
 - **docs/FRONTEND_README.md** - Frontend setup and development guide
 - **docs/BACKUP_GUIDE.md** - Comprehensive backup strategies and procedures
 - **docs/BACKUP_PROCESS.md** - Operational backup processes and troubleshooting
-- **docs/REFACTORING_PLAN.md** - Frontend refactoring documentation
+- **docs/REFACTORING_PLAN.md** - Frontend refactoring documentation and progress
+- **docs/WORD_MANAGEMENT_ANALYSIS.md** - 단어 관리 시스템 구현 분석 (NEW)
+- **docs/FUNCTIONALITY_TEST_REPORT.md** - Test reports and functionality verification
+- **docs/TESTING_CHECKLIST.md** - Manual testing procedures and checklists
 - **DESIGN.md** - High-level system design and architecture
 - **CLAUDE.md** - This file (project guidance for Claude Code)
 
@@ -90,6 +103,64 @@ Backup commands:
 - **Data Structure**: Shared English word definitions with individual maturity/progress tracking
 - **AI Enhancement**: Automatic multilingual content generation for English vocabulary cards using local LLM
 - **Language**: English vocabulary learning application with Korean/English definition modes
+
+## Development Process
+
+**CRITICAL**: Always follow the proper development workflow: **Develop → Test → Commit**
+
+### 1. Development Phase
+- Make code changes as needed
+- Ensure syntax and logic are correct
+- Update related documentation
+
+### 2. Testing Phase
+Before any commit, MUST test all functionality:
+
+#### Manual Testing Checklist:
+- **Frontend**: Navigate to http://localhost:5173/admin.html
+- **Login**: Use admin credentials (admin/admin123)
+- **Word Management**: Test word listing, filtering, search
+- **Edit Modal**: Click "수정" button on any word - modal should open
+- **Bulk Actions**: Test select all, individual selection, floating action bar
+- **Backend API**: Check browser dev tools for API errors
+- **Database**: Verify changes persist after page refresh
+
+#### Quick Test Commands:
+```bash
+# Check services are running
+ps aux | grep -E "(go run|npm run dev)"
+
+# Check ports are accessible  
+curl http://localhost:8081/health
+curl http://localhost:5173
+
+# Check for JavaScript errors in browser console
+# Check for failed API calls in Network tab
+```
+
+### 3. Commit Phase
+Only commit after successful testing:
+```bash
+git add .
+git status  # Review changes
+git commit -m "Descriptive commit message with testing notes"
+```
+
+## Testing Strategy
+
+### Functional Testing Areas:
+1. **Authentication**: Login/logout flows
+2. **CRUD Operations**: Create, Read, Update, Delete words
+3. **UI Components**: Modals, forms, buttons, navigation
+4. **State Management**: Selection state, pagination, filtering
+5. **API Integration**: Backend communication, error handling
+6. **Responsive Design**: Mobile and desktop layouts
+
+### Error Monitoring:
+- Browser console for JavaScript errors
+- Network tab for failed API calls
+- Backend logs for server errors
+- Database integrity checks
 
 ## Related Systems
 

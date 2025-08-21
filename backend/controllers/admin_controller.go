@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
 	"github.com/golang-jwt/jwt/v5"
+	"amki-backend/auth"
 	"amki-backend/models"
 	"amki-backend/database"
 	"amki-backend/services"
@@ -202,11 +203,15 @@ func GetAllWords(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
 	status := c.Query("status")
 	search := c.Query("search")
-
+	sortBy := c.DefaultQuery("sort_by", "created_at")
+	sortOrder := c.DefaultQuery("sort_order", "desc")
+	startDate := c.Query("start_date")
+	endDate := c.Query("end_date")
+	
 	offset := (page - 1) * limit
-
 	query := database.DB.Model(&models.Word{})
 	
+	// Apply filters
 	if status != "" {
 		query = query.Where("status = ?", status)
 	}
@@ -214,11 +219,20 @@ func GetAllWords(c *gin.Context) {
 	if search != "" {
 		query = query.Where("word LIKE ?", "%"+search+"%")
 	}
-
+	
+	// Apply date range filters
+	if startDate != "" {
+		query = query.Where("created_at >= ?", startDate+" 00:00:00")
+	}
+	if endDate != "" {
+		query = query.Where("created_at <= ?", endDate+" 23:59:59")
+	}
+	
+	// Count total records
 	var total int64
 	query.Count(&total)
-
-	// Get status counts
+	
+	// Get status counts with same filters applied
 	var statusCounts struct {
 		Complete   int64 `json:"complete"`
 		Incomplete int64 `json:"incomplete"`
@@ -226,36 +240,57 @@ func GetAllWords(c *gin.Context) {
 		Pending    int64 `json:"pending"`
 	}
 	
-	baseQuery := database.DB.Model(&models.Word{})
+	// Create base query for status counts with common filters
+	baseCountQuery := database.DB.Model(&models.Word{})
 	if search != "" {
-		baseQuery = baseQuery.Where("word LIKE ?", "%"+search+"%")
+		baseCountQuery = baseCountQuery.Where("word LIKE ?", "%"+search+"%")
+	}
+	if startDate != "" {
+		baseCountQuery = baseCountQuery.Where("created_at >= ?", startDate+" 00:00:00")
+	}
+	if endDate != "" {
+		baseCountQuery = baseCountQuery.Where("created_at <= ?", endDate+" 23:59:59")
 	}
 	
-	// Create separate queries for each status to avoid interference
-	completeQuery := database.DB.Model(&models.Word{})
-	incompleteQuery := database.DB.Model(&models.Word{})
-	errorQuery := database.DB.Model(&models.Word{})
-	pendingQuery := database.DB.Model(&models.Word{})
+	// Count each status separately
+	baseCountQuery.Where("status = ?", "complete").Count(&statusCounts.Complete)
+	baseCountQuery.Where("status = ?", "incomplete").Count(&statusCounts.Incomplete)
+	baseCountQuery.Where("status = ?", "error").Count(&statusCounts.Error)
+	baseCountQuery.Where("status = ? OR status IS NULL OR status = ''", "pending").Count(&statusCounts.Pending)
 	
-	if search != "" {
-		completeQuery = completeQuery.Where("word LIKE ?", "%"+search+"%")
-		incompleteQuery = incompleteQuery.Where("word LIKE ?", "%"+search+"%")
-		errorQuery = errorQuery.Where("word LIKE ?", "%"+search+"%")
-		pendingQuery = pendingQuery.Where("word LIKE ?", "%"+search+"%")
+	// Apply sorting
+	validSortColumns := map[string]string{
+		"word":       "word",
+		"created_at": "created_at",
+		"updated_at": "updated_at",
+		"status":     "status",
 	}
 	
-	completeQuery.Where("status = ?", "complete").Count(&statusCounts.Complete)
-	incompleteQuery.Where("status = ?", "incomplete").Count(&statusCounts.Incomplete)
-	errorQuery.Where("status = ?", "error").Count(&statusCounts.Error)
-	pendingQuery.Where("status = ? OR status IS NULL OR status = ''", "pending").Count(&statusCounts.Pending)
-
+	sortColumn, exists := validSortColumns[sortBy]
+	if !exists {
+		sortColumn = "created_at"
+	}
+	
+	if sortOrder != "asc" && sortOrder != "desc" {
+		sortOrder = "desc"
+	}
+	
+	orderClause := sortColumn + " " + sortOrder
+	
+	// Special handling for word sorting to be case-insensitive
+	if sortColumn == "word" {
+		orderClause = "LOWER(" + sortColumn + ") " + sortOrder
+	}
+	
+	// Fetch words with applied filters and sorting
 	var words []models.Word
 	if err := query.Preload("Synonyms").Preload("Antonyms").Preload("Derivatives").
+		Order(orderClause).
 		Offset(offset).Limit(limit).Find(&words).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch words"})
 		return
 	}
-
+	
 	c.JSON(http.StatusOK, gin.H{
 		"words":        words,
 		"total":        total,
@@ -298,6 +333,138 @@ func UpdateWordStatus(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, word)
+}
+
+// CreateUser allows admin to create a new user account
+func CreateUser(c *gin.Context) {
+	var req struct {
+		Username  string `json:"username" binding:"required,min=3"`
+		Email     string `json:"email" binding:"required,email"`
+		Password  string `json:"password" binding:"required,min=6"`
+		IsActive  bool   `json:"is_active"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Check if username or email already exists
+	var existingUser models.User
+	if result := database.DB.Where("username = ? OR email = ?", req.Username, req.Email).First(&existingUser); result.Error == nil {
+		if existingUser.Username == req.Username {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Username already exists"})
+			return
+		}
+		if existingUser.Email == req.Email {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Email already exists"})
+			return
+		}
+	}
+
+	// Hash password
+	hashedPassword, err := auth.HashPassword(req.Password)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error hashing password"})
+		return
+	}
+
+	// Create new user
+	user := models.User{
+		Username:  req.Username,
+		Email:     req.Email,
+		Password:  hashedPassword,
+		IsActive:  req.IsActive,
+		CreatedAt: time.Now(),
+	}
+
+	if result := database.DB.Create(&user); result.Error != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error creating user"})
+		return
+	}
+
+	// Don't return password in response
+	user.Password = ""
+
+	c.JSON(http.StatusCreated, gin.H{
+		"message": "User created successfully",
+		"user":    user,
+	})
+}
+
+// UpdateUser allows admin to update user information
+func UpdateUser(c *gin.Context) {
+	userIDStr := c.Param("id")
+	userID, err := strconv.Atoi(userIDStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		return
+	}
+
+	var req struct {
+		Username string `json:"username,omitempty"`
+		Email    string `json:"email,omitempty"`
+		Password string `json:"password,omitempty"`
+		IsActive *bool  `json:"is_active,omitempty"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Find the user
+	var user models.User
+	if result := database.DB.First(&user, userID); result.Error != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+		return
+	}
+
+	// Check for conflicts (only if fields are being updated)
+	if req.Username != "" && req.Username != user.Username {
+		var existingUser models.User
+		if result := database.DB.Where("username = ? AND id != ?", req.Username, userID).First(&existingUser); result.Error == nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Username already exists"})
+			return
+		}
+		user.Username = req.Username
+	}
+
+	if req.Email != "" && req.Email != user.Email {
+		var existingUser models.User
+		if result := database.DB.Where("email = ? AND id != ?", req.Email, userID).First(&existingUser); result.Error == nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Email already exists"})
+			return
+		}
+		user.Email = req.Email
+	}
+
+	if req.Password != "" {
+		hashedPassword, err := auth.HashPassword(req.Password)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Error hashing password"})
+			return
+		}
+		user.Password = hashedPassword
+	}
+
+	if req.IsActive != nil {
+		user.IsActive = *req.IsActive
+	}
+
+	// Save changes
+	if result := database.DB.Save(&user); result.Error != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error updating user"})
+		return
+	}
+
+	// Don't return password in response
+	user.Password = ""
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "User updated successfully",
+		"user":    user,
+	})
 }
 
 // DeleteUser allows admin to delete a user account
@@ -483,10 +650,13 @@ func AdminUpdateWord(c *gin.Context) {
 	}
 
 	var req struct {
+		Word          string `json:"word"`
 		KoreanDef     string `json:"korean_def"`
 		EnglishDef    string `json:"english_def"`
 		Etymology     string `json:"etymology"`
 		Pronunciation string `json:"pronunciation"`
+		Status        string `json:"status"`
+		ErrorMessage  string `json:"error_message"`
 		Synonyms      string `json:"synonyms"`
 		Antonyms      string `json:"antonyms"`
 		Derivatives   string `json:"derivatives"`
@@ -504,10 +674,19 @@ func AdminUpdateWord(c *gin.Context) {
 	}
 
 	// Update basic fields
+	if req.Word != "" {
+		word.Word = req.Word
+	}
 	word.KoreanDef = req.KoreanDef
 	word.EnglishDef = req.EnglishDef
 	word.Etymology = req.Etymology
 	word.Pronunciation = req.Pronunciation
+	
+	// Update status and error message if provided
+	if req.Status != "" {
+		word.Status = req.Status
+	}
+	word.ErrorMessage = req.ErrorMessage
 
 	if err := database.DB.Save(&word).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update word"})
@@ -743,6 +922,67 @@ func AddWordsToDeck(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Words added to deck successfully"})
+}
+
+// CloneDeck allows admin to clone an existing deck
+func CloneDeck(c *gin.Context) {
+	deckIDStr := c.Param("id")
+	deckID, err := strconv.Atoi(deckIDStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid deck ID"})
+		return
+	}
+
+	var req struct {
+		Name        string `json:"name" binding:"required"`
+		Description string `json:"description"`
+	}
+	
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Get the original deck with its words
+	var originalDeck models.Deck
+	if err := database.DB.Preload("DeckWords").First(&originalDeck, deckID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Original deck not found"})
+		return
+	}
+
+	// Get admin ID from context
+	adminID, _ := c.Get("admin_id")
+
+	// Create new deck
+	newDeck := models.Deck{
+		UserID:      adminID.(uint),
+		Name:        req.Name,
+		Description: req.Description,
+		IsPublic:    false, // Start as private
+	}
+
+	if err := database.DB.Create(&newDeck).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create cloned deck"})
+		return
+	}
+
+	// Copy all words from original deck to new deck
+	for i, deckWord := range originalDeck.DeckWords {
+		newDeckWord := models.DeckWord{
+			DeckID: newDeck.ID,
+			WordID: deckWord.WordID,
+			Order:  i,
+		}
+		database.DB.Create(&newDeckWord)
+	}
+
+	// Load the new deck with preloaded data
+	database.DB.Preload("User").Preload("DeckWords.Word").First(&newDeck, newDeck.ID)
+
+	c.JSON(http.StatusCreated, gin.H{
+		"message": "Deck cloned successfully",
+		"deck":    newDeck,
+	})
 }
 
 // AdminRemoveWordFromDeck allows admin to remove a word from a deck

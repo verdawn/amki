@@ -21,4 +21,8 @@ export interface PaginationParams {
   limit?: number
   search?: string
   status?: string
+  sort_by?: string
+  sort_order?: string
+  start_date?: string
+  end_date?: string
 }
