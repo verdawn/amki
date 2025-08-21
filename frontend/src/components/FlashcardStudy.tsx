@@ -173,19 +173,17 @@ const FlashcardStudy: React.FC<FlashcardStudyProps> = ({ token, onBack }) => {
 
   if (words.length === 0) {
     return (
-      <div className="fixed inset-0 bg-gray-50 flex flex-col z-50">
-        <div className="bg-white shadow-sm border-b px-4 py-2 flex-shrink-0">
+      <div className="max-w-md mx-auto mt-8">
+        <div className="border border-gray-200 rounded-lg p-6">
           <button
             onClick={onBack || (() => window.history.back())}
-            className="text-blue-600 hover:text-blue-800 text-sm font-medium px-2 py-1 bg-blue-50 rounded min-h-[44px] flex items-center justify-center"
+            className="mb-4 text-gray-600 hover:text-black text-sm"
           >
             ← 나가기
           </button>
-        </div>
-        <div className="flex-1 flex items-center justify-center px-4">
           <div className="text-center">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">학습할 단어가 없습니다</h2>
-            <p className="text-gray-600 mb-4">더 이상 복습할 단어가 없습니다. 새로운 단어를 추가해보세요!</p>
+            <h2 className="text-lg font-bold text-black mb-2">학습할 단어가 없습니다</h2>
+            <p className="text-gray-600">더 이상 복습할 단어가 없습니다.</p>
           </div>
         </div>
       </div>
@@ -193,148 +191,117 @@ const FlashcardStudy: React.FC<FlashcardStudyProps> = ({ token, onBack }) => {
   }
 
   return (
-    <div className="fixed inset-0 bg-gray-50 flex flex-col overflow-hidden z-50">
-      {/* Study Mode Header with back button */}
-      <div className="bg-white shadow-sm border-b px-4 py-2 flex-shrink-0">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={onBack || (() => window.history.back())}
-              className="text-blue-600 hover:text-blue-800 text-sm font-medium px-2 py-1 bg-blue-50 rounded min-h-[44px] flex items-center justify-center"
-            >
-              ← 나가기
-            </button>
-            <div className="text-sm text-gray-600">
-              {currentIndex + 1} / {words.length}
-            </div>
-          </div>
-          
-          <div className="flex items-center space-x-3">
-            <select
-              value={mode}
-              onChange={(e) => setMode(e.target.value as 'korean' | 'english')}
-              className="text-xs border-gray-300 rounded px-2 py-1 focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="korean">한국어</option>
-              <option value="english">English</option>
-            </select>
-            
-            <button
-              onClick={resetSession}
-              className="text-xs text-blue-600 hover:text-blue-800 px-2 py-1"
-            >
-              Reset
-            </button>
-          </div>
+    <div className="max-w-md mx-auto mt-8">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <button
+          onClick={onBack || (() => window.history.back())}
+          className="text-gray-600 hover:text-black text-sm"
+        >
+          ← 나가기
+        </button>
+        <div className="text-sm text-gray-600">
+          {currentIndex + 1} / {words.length}
         </div>
-        
-        {sessionStats.total > 0 && (
-          <div className="flex justify-center space-x-4 text-xs text-gray-500 mt-1">
-            <span className="text-green-600">✓ {sessionStats.correct}</span>
-            <span className="text-red-600">✗ {sessionStats.incorrect}</span>
-            <span className="font-medium">{Math.round((sessionStats.correct / sessionStats.total) * 100)}%</span>
-          </div>
-        )}
+        <select
+          value={mode}
+          onChange={(e) => setMode(e.target.value as 'korean' | 'english')}
+          className="text-xs border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black"
+        >
+          <option value="korean">한국어</option>
+          <option value="english">English</option>
+        </select>
       </div>
 
-      {/* Main Card Area - Full remaining height */}
-      <div className="flex-1 flex items-center justify-center p-3 min-h-0">
-        <div className="w-full max-w-md h-full flex items-center">
-          {currentWord && (
-            <div className="bg-white rounded-2xl shadow-xl p-4 w-full flex flex-col h-full max-h-full overflow-hidden">
-              {/* Question Word - Highly Emphasized */}
-              <div className="text-center flex-1 flex flex-col justify-center min-h-0">
-                <div className="mb-6 sm:mb-8">
-                  <h3 className="text-3xl sm:text-4xl md:text-5xl font-black text-blue-900 mb-3 tracking-tight leading-tight">
-                    {currentWord.word}
-                  </h3>
-                  {currentWord.pronunciation && (
-                    <p className="text-base sm:text-lg text-gray-600 font-medium">
-                      /{currentWord.pronunciation}/
-                    </p>
-                  )}
+      {sessionStats.total > 0 && (
+        <div className="flex justify-center space-x-4 text-sm text-gray-600 mb-4">
+          <span className="text-green-600">✓ {sessionStats.correct}</span>
+          <span className="text-red-600">✗ {sessionStats.incorrect}</span>
+          <span>{Math.round((sessionStats.correct / sessionStats.total) * 100)}%</span>
+        </div>
+      )}
+
+      {/* Card */}
+      {currentWord && (
+        <div className="border border-gray-200 rounded-lg p-6 mb-6">
+          <div className="text-center">
+            <h3 className="text-3xl font-bold text-black mb-2">
+              {currentWord.word}
+            </h3>
+            {currentWord.pronunciation && (
+              <p className="text-gray-600 mb-4">
+                /{currentWord.pronunciation}/
+              </p>
+            )}
+
+            {showAnswer && (
+              <div className="space-y-3 mt-6">
+                <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                  <div className="text-lg font-medium text-black">
+                    {mode === 'korean' ? currentWord.korean_def : currentWord.english_def}
+                  </div>
                 </div>
 
-                {/* Answer Section */}
-                {showAnswer && (
-                  <div className="space-y-3 overflow-y-auto max-h-64">
-                    {/* Main Definition - Highly Emphasized */}
-                    <div className="bg-blue-50 rounded-xl p-3 border-l-4 border-blue-500">
-                      <div className="text-lg sm:text-xl font-bold text-blue-900 leading-snug">
-                        {mode === 'korean' ? currentWord.korean_def : currentWord.english_def}
-                      </div>
+                <div className="space-y-2 text-sm">
+                  {currentWord.synonyms.length > 0 && (
+                    <div className="text-left">
+                      <span className="font-medium">유사어: </span>
+                      <span className="text-gray-600">{currentWord.synonyms.map(s => s.synonym).join(', ')}</span>
                     </div>
+                  )}
 
-                    {/* Additional Information - Less Prominent */}
-                    <div className="space-y-2 text-sm">
-                      {currentWord.synonyms.length > 0 && (
-                        <div className="bg-green-50 rounded-lg p-2">
-                          <span className="font-semibold text-green-800">유사어: </span>
-                          <span className="text-green-700">{currentWord.synonyms.map(s => s.synonym).join(', ')}</span>
-                        </div>
-                      )}
-
-                      {currentWord.antonyms.length > 0 && (
-                        <div className="bg-red-50 rounded-lg p-2">
-                          <span className="font-semibold text-red-800">반대어: </span>
-                          <span className="text-red-700">{currentWord.antonyms.map(a => a.antonym).join(', ')}</span>
-                        </div>
-                      )}
-
-                      {currentWord.etymology && (
-                        <div className="bg-gray-50 rounded-lg p-2">
-                          <span className="font-semibold text-gray-800">어원: </span>
-                          <span className="text-gray-700">{currentWord.etymology}</span>
-                        </div>
-                      )}
+                  {currentWord.antonyms.length > 0 && (
+                    <div className="text-left">
+                      <span className="font-medium">반대어: </span>
+                      <span className="text-gray-600">{currentWord.antonyms.map(a => a.antonym).join(', ')}</span>
                     </div>
-                  </div>
-                )}
+                  )}
+
+                  {currentWord.etymology && (
+                    <div className="text-left">
+                      <span className="font-medium">어원: </span>
+                      <span className="text-gray-600">{currentWord.etymology}</span>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Fixed Bottom Actions */}
-      <div className="bg-white border-t px-4 py-3 flex-shrink-0">
-        {!showAnswer ? (
-          <button
-            onClick={() => setShowAnswer(true)}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-xl text-lg font-bold shadow-lg"
-          >
-            답 보기
-          </button>
-        ) : (
-          <div className="grid grid-cols-3 gap-3">
-            <button
-              onClick={() => handleAnswer(false)}
-              disabled={loading}
-              className="bg-red-500 hover:bg-red-600 text-white py-3 rounded-xl font-bold disabled:bg-red-300 shadow-lg"
-            >
-              틀림
-            </button>
-            <button
-              onClick={() => handleAnswer(true)}
-              disabled={loading}
-              className="bg-green-500 hover:bg-green-600 text-white py-3 rounded-xl font-bold disabled:bg-green-300 shadow-lg flex flex-col items-center justify-center"
-            >
-              <span>맞음</span>
-              {nextScheduleInfo && (
-                <span className="text-xs opacity-90 mt-1">
-                  다음: {nextScheduleInfo.interval_text} 후
-                </span>
-              )}
-            </button>
-            <button
-              onClick={nextCard}
-              className="bg-gray-500 hover:bg-gray-600 text-white py-3 rounded-xl font-bold shadow-lg"
-            >
-              건너뛰기
-            </button>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* Actions */}
+      {!showAnswer ? (
+        <button
+          onClick={() => setShowAnswer(true)}
+          className="w-full bg-black text-white py-3 rounded-lg font-medium hover:bg-gray-800"
+        >
+          답 보기
+        </button>
+      ) : (
+        <div className="grid grid-cols-3 gap-3">
+          <button
+            onClick={() => handleAnswer(false)}
+            disabled={loading}
+            className="bg-red-500 text-white py-3 rounded-lg font-medium hover:bg-red-600 disabled:opacity-50"
+          >
+            틀림
+          </button>
+          <button
+            onClick={() => handleAnswer(true)}
+            disabled={loading}
+            className="bg-green-500 text-white py-3 rounded-lg font-medium hover:bg-green-600 disabled:opacity-50"
+          >
+            맞음
+          </button>
+          <button
+            onClick={nextCard}
+            className="border border-gray-300 py-3 rounded-lg font-medium hover:bg-gray-50"
+          >
+            건너뛰기
+          </button>
+        </div>
+      )}
     </div>
   )
 }
