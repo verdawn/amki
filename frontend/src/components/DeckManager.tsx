@@ -192,77 +192,77 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
 
   if (selectedDeck) {
     return (
-      <div className="space-y-4 px-4 sm:px-0">
-        <div className="flex flex-col space-y-3 sm:flex-row sm:justify-between sm:items-center sm:space-y-0">
+      <div className="space-y-4">
+        <div className="flex justify-between items-center">
           <div className="flex items-center space-x-3">
             <button
               onClick={() => setSelectedDeck(null)}
-              className="text-blue-600 hover:text-blue-800 text-sm"
+              className="text-gray-600 hover:text-black text-sm"
             >
-              ← Back to Decks
+              ← 덱 목록으로
             </button>
-            <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{selectedDeck.name}</h2>
+            <h2 className="text-xl font-bold text-black">{selectedDeck.name}</h2>
           </div>
           <button
             onClick={() => setShowWordSelector(true)}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 sm:py-2 rounded-md text-sm font-medium min-h-[44px] sm:min-h-0"
+            className="bg-black text-white px-3 py-2 rounded-md text-sm hover:bg-gray-800"
           >
-            Add Word
+            단어 추가
           </button>
         </div>
 
         {selectedDeck.description && (
-          <div className="bg-blue-50 rounded-lg p-4">
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
             <p className="text-gray-700">{selectedDeck.description}</p>
           </div>
         )}
 
         {showWordSelector && (
-          <div className="bg-white shadow rounded-lg p-4 sm:p-6">
-            <h3 className="text-lg font-medium text-gray-900 mb-4">Add Word to Deck</h3>
+          <div className="border border-gray-200 rounded-lg p-4">
+            <h3 className="text-lg font-medium text-black mb-4">덱에 단어 추가</h3>
             <div className="max-h-60 overflow-y-auto space-y-2">
               {words.filter(word => !selectedDeck.deck_words?.some(dw => dw.word.id === word.id)).map(word => (
-                <div key={word.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50">
+                <div key={word.id} className="flex items-center justify-between p-3 border border-gray-200 rounded-lg hover:bg-gray-50">
                   <div>
-                    <div className="font-semibold">{word.word}</div>
+                    <div className="font-medium">{word.word}</div>
                     <div className="text-sm text-gray-600">{word.korean_def || word.english_def}</div>
                   </div>
                   <button
                     onClick={() => addWordToDeck(selectedDeck.id, word.id)}
                     className="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded text-sm"
                   >
-                    Add
+                    추가
                   </button>
                 </div>
               ))}
             </div>
             <button
               onClick={() => setShowWordSelector(false)}
-              className="mt-4 bg-gray-300 hover:bg-gray-400 text-gray-700 px-4 py-2 rounded text-sm"
+              className="mt-4 border border-gray-300 hover:bg-gray-50 px-4 py-2 rounded text-sm"
             >
-              Cancel
+              취소
             </button>
           </div>
         )}
 
-        <div className="bg-white shadow rounded-lg">
-          <div className="px-4 sm:px-6 py-4 border-b">
-            <h3 className="text-lg font-medium">Words in this deck ({selectedDeck.deck_words?.length || 0})</h3>
+        <div className="border border-gray-200 rounded-lg">
+          <div className="px-4 py-3 border-b border-gray-200">
+            <h3 className="font-medium">덱 단어 목록 ({selectedDeck.deck_words?.length || 0}개)</h3>
           </div>
-          <div className="divide-y">
+          <div className="divide-y divide-gray-200">
             {selectedDeck.deck_words?.map(deckWord => (
-              <div key={deckWord.word.id} className="p-4 sm:p-6">
+              <div key={deckWord.word.id} className="p-4">
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
-                    <h4 className="text-lg font-semibold text-gray-900">{deckWord.word.word}</h4>
+                    <h4 className="font-medium text-black">{deckWord.word.word}</h4>
                     {deckWord.word.korean_def && (
-                      <p className="text-sm text-gray-700 mt-1">
-                        <strong>Korean:</strong> {deckWord.word.korean_def}
+                      <p className="text-sm text-gray-600 mt-1">
+                        <span className="font-medium">한국어:</span> {deckWord.word.korean_def}
                       </p>
                     )}
                     {deckWord.word.english_def && (
-                      <p className="text-sm text-gray-700 mt-1">
-                        <strong>English:</strong> {deckWord.word.english_def}
+                      <p className="text-sm text-gray-600 mt-1">
+                        <span className="font-medium">English:</span> {deckWord.word.english_def}
                       </p>
                     )}
                   </div>
@@ -270,59 +270,59 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
                     onClick={() => removeWordFromDeck(selectedDeck.id, deckWord.word.id)}
                     className="text-red-600 hover:text-red-800 text-sm ml-4"
                   >
-                    Remove
+                    제거
                   </button>
                 </div>
               </div>
             )) || (
               <div className="p-6 text-center text-gray-500">
-                No words in this deck yet. Add some words above!
+                덱에 단어가 없습니다. 위에서 단어를 추가해보세요!
               </div>
             )}
           </div>
         </div>
 
         {error && (
-          <div className="text-red-600 text-sm bg-red-50 p-3 rounded-md">{error}</div>
+          <div className="text-red-600 text-sm bg-red-50 border border-red-200 p-3 rounded-md">{error}</div>
         )}
       </div>
     )
   }
 
   return (
-    <div className="space-y-4 px-4 sm:px-0">
-      <div className="flex flex-col space-y-3 sm:flex-row sm:justify-between sm:items-center sm:space-y-0">
-        <h2 className="text-xl sm:text-2xl font-bold text-gray-900">Your Decks</h2>
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h2 className="text-xl font-bold text-black">내 덱 목록</h2>
         <button
           onClick={() => setShowCreateForm(!showCreateForm)}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 sm:py-2 rounded-md text-sm font-medium min-h-[44px] sm:min-h-0"
+          className="bg-black text-white px-3 py-2 rounded-md text-sm hover:bg-gray-800"
         >
-          {showCreateForm ? 'Cancel' : 'Create New Deck'}
+          {showCreateForm ? '취소' : '새 덱 만들기'}
         </button>
       </div>
 
       {showCreateForm && (
-        <div className="bg-white shadow rounded-lg p-4 sm:p-6">
-          <h3 className="text-lg sm:text-xl font-medium text-gray-900 mb-4">Create New Deck</h3>
+        <div className="border border-gray-200 rounded-lg p-4">
+          <h3 className="text-lg font-medium text-black mb-4">새 덱 만들기</h3>
           
           <form onSubmit={createDeck} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700">Name</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">덱 이름</label>
               <input
                 type="text"
                 value={newDeck.name}
                 onChange={(e) => setNewDeck({ ...newDeck, name: e.target.value })}
-                className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm px-3 py-3 sm:py-2 border"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-black focus:border-black"
                 required
               />
             </div>
             
             <div>
-              <label className="block text-sm font-medium text-gray-700">Description</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">설명</label>
               <textarea
                 value={newDeck.description}
                 onChange={(e) => setNewDeck({ ...newDeck, description: e.target.value })}
-                className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm px-3 py-3 sm:py-2 border"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-black focus:border-black"
                 rows={3}
               />
             </div>
@@ -333,31 +333,31 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
                 type="checkbox"
                 checked={newDeck.is_public}
                 onChange={(e) => setNewDeck({ ...newDeck, is_public: e.target.checked })}
-                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                className="h-4 w-4 border-gray-300 rounded focus:ring-black"
               />
               <label htmlFor="is_public" className="ml-2 block text-sm text-gray-900">
-                Make this deck public
+                공개 덱으로 만들기
               </label>
             </div>
             
             {error && (
-              <div className="text-red-600 text-sm bg-red-50 p-3 rounded-md">{error}</div>
+              <div className="text-red-600 text-sm bg-red-50 border border-red-200 p-3 rounded-md">{error}</div>
             )}
             
-            <div className="flex flex-col space-y-3 sm:flex-row sm:space-y-0 sm:space-x-3">
+            <div className="flex space-x-3">
               <button
                 type="submit"
                 disabled={loading}
-                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 sm:py-2 rounded-md text-sm font-medium disabled:bg-blue-400 min-h-[44px] sm:min-h-0 order-1"
+                className="bg-black text-white px-4 py-2 rounded-md text-sm hover:bg-gray-800 disabled:opacity-50"
               >
-                {loading ? 'Creating...' : 'Create Deck'}
+                {loading ? '만드는 중...' : '덱 만들기'}
               </button>
               <button
                 type="button"
                 onClick={() => setShowCreateForm(false)}
-                className="bg-gray-300 hover:bg-gray-400 text-gray-700 px-4 py-3 sm:py-2 rounded-md text-sm font-medium min-h-[44px] sm:min-h-0 order-2"
+                className="border border-gray-300 px-4 py-2 rounded-md text-sm hover:bg-gray-50"
               >
-                Cancel
+                취소
               </button>
             </div>
           </form>
@@ -366,21 +366,21 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {decks.map((deck) => (
-          <div key={deck.id} className="bg-white shadow rounded-lg p-4 sm:p-6">
-            <div className="flex flex-col space-y-2 sm:flex-row sm:justify-between sm:items-start sm:space-y-0 mb-3 sm:mb-2">
-              <h3 className="text-lg font-semibold text-gray-900 cursor-pointer hover:text-blue-600" onClick={() => fetchDeckDetails(deck.id)}>{deck.name}</h3>
+          <div key={deck.id} className="border border-gray-200 rounded-lg p-4">
+            <div className="flex justify-between items-start mb-2">
+              <h3 className="font-medium text-black cursor-pointer hover:text-gray-600" onClick={() => fetchDeckDetails(deck.id)}>{deck.name}</h3>
               <div className="flex space-x-2">
                 <button
                   onClick={() => fetchDeckDetails(deck.id)}
-                  className="text-blue-600 hover:text-blue-800 text-sm py-2 min-h-[44px] sm:min-h-0 flex items-center justify-center sm:justify-start"
+                  className="text-gray-600 hover:text-black text-sm"
                 >
-                  View
+                  보기
                 </button>
                 <button
                   onClick={() => deleteDeck(deck.id)}
-                  className="text-red-600 hover:text-red-800 text-sm py-2 min-h-[44px] sm:min-h-0 flex items-center justify-center sm:justify-start"
+                  className="text-red-600 hover:text-red-800 text-sm"
                 >
-                  Delete
+                  삭제
                 </button>
               </div>
             </div>
@@ -390,20 +390,24 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
             )}
             
             <div className="flex items-center justify-between text-sm text-gray-500">
-              <span>{deck.deck_words?.length || 0} words</span>
-              <span>{deck.is_public ? 'Public' : 'Private'}</span>
+              <span>{deck.deck_words?.length || 0}개 단어</span>
+              <span className={`px-2 py-1 rounded text-xs ${
+                deck.is_public ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+              }`}>
+                {deck.is_public ? '공개' : '비공개'}
+              </span>
             </div>
           </div>
         ))}
         
         {decks.length === 0 && !showCreateForm && (
           <div className="col-span-full text-center py-8">
-            <p className="text-gray-500 mb-4">No decks yet. Create your first deck!</p>
+            <p className="text-gray-500 mb-4">덱이 없습니다. 첫 번째 덱을 만들어보세요!</p>
             <button
               onClick={() => setShowCreateForm(true)}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 sm:py-2 rounded-md text-sm font-medium min-h-[44px] sm:min-h-0"
+              className="bg-black text-white px-4 py-2 rounded-md text-sm hover:bg-gray-800"
             >
-              Create Your First Deck
+              첫 덱 만들기
             </button>
           </div>
         )}

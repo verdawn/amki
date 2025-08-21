@@ -3,6 +3,7 @@ import WordManager from './WordManager'
 import FlashcardStudy from './FlashcardStudy'
 import DeckManager from './DeckManager'
 import WelcomePage from './WelcomePage'
+import ProfileSettings from './ProfileSettings'
 
 interface User {
   id: number
@@ -14,11 +15,12 @@ interface DashboardProps {
   user: User
   token: string
   onLogout: () => void
+  onUserUpdate?: (user: User) => void
 }
 
-type ActiveTab = 'welcome' | 'words' | 'decks' | 'study'
+type ActiveTab = 'welcome' | 'words' | 'decks' | 'study' | 'profile'
 
-const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout }) => {
+const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpdate }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('welcome')
 
   // Show welcome page on first load
@@ -97,6 +99,16 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout }) => {
             >
               덱 관리
             </button>
+            <button
+              onClick={() => setActiveTab('profile')}
+              className={`py-3 px-1 border-b-2 font-medium text-sm ${
+                activeTab === 'profile'
+                  ? 'border-black text-black'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              설정
+            </button>
           </div>
         </div>
       </nav>
@@ -109,6 +121,13 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout }) => {
           <FlashcardStudy 
             token={token} 
             onBack={() => setActiveTab('welcome')} 
+          />
+        )}
+        {activeTab === 'profile' && (
+          <ProfileSettings 
+            user={user}
+            token={token} 
+            onUserUpdate={onUserUpdate || (() => {})}
           />
         )}
       </main>

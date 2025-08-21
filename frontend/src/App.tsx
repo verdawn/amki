@@ -61,6 +61,10 @@ function App() {
     localStorage.removeItem('amki_token')
   }
 
+  const handleUserUpdate = (updatedUser: User) => {
+    setUser(updatedUser)
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -73,7 +77,7 @@ function App() {
     return <Login onLogin={handleLogin} />
   }
 
-  return <Dashboard user={user} token={token} onLogout={handleLogout} />
+  return <Dashboard user={user} token={token} onLogout={handleLogout} onUserUpdate={handleUserUpdate} />
 }
 
 export default App
