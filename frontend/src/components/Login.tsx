@@ -52,15 +52,16 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
   }
 
   return (
-    <div className="min-h-screen bg-white flex items-center justify-center px-4 py-8">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-black mb-2">AMKI</h1>
-          <p className="text-gray-600 mb-6">한국어 사용자를 위한 영어 단어 학습</p>
-          <h2 className="text-lg font-medium text-gray-900">
-            {isLogin ? '로그인' : '회원가입'}
-          </h2>
-        </div>
+    <div className="h-screen bg-white flex flex-col overflow-hidden">
+      <div className="flex-1 flex items-center justify-center px-4">
+        <div className="w-full max-w-sm">
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-bold text-black mb-2">AMKI</h1>
+            <p className="text-gray-600 mb-6">한국어 사용자를 위한 영어 단어 학습</p>
+            <h2 className="text-lg font-medium text-gray-900">
+              {isLogin ? '로그인' : '회원가입'}
+            </h2>
+          </div>
 
         <div className="bg-white border border-gray-200 rounded-lg p-6">
           <form className="space-y-4" onSubmit={handleSubmit}>
@@ -137,6 +138,7 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
             >
               {isLogin ? "계정이 없으신가요?" : "이미 계정이 있으신가요?"}
             </button>
+          </div>
           </div>
         </div>
       </div>

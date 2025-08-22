@@ -67,8 +67,8 @@ function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-lg">Loading...</div>
+      <div className="h-screen bg-white flex items-center justify-center overflow-hidden">
+        <div className="text-lg">로딩 중...</div>
       </div>
     )
   }

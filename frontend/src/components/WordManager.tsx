@@ -233,50 +233,46 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="border border-gray-200 rounded-lg p-4">
-        <h2 className="text-lg font-bold text-black mb-4">새 단어 추가</h2>
-        
-        <form onSubmit={addWord} className="space-y-4">
-          <div className="flex flex-col space-y-3 sm:flex-row sm:space-y-0 sm:space-x-3">
-            <div className="flex-1">
-              <input
-                type="text"
-                value={newWord}
-                onChange={(e) => setNewWord(e.target.value)}
-                placeholder="영어 단어 입력..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-black focus:border-black"
-                required
-              />
-            </div>
-            <div>
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value as 'korean' | 'english')}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-black focus:border-black"
-              >
-                <option value="korean">한국어 정의</option>
-                <option value="english">영어 정의</option>
-              </select>
-            </div>
+    <div className="h-full flex flex-col overflow-hidden">
+      {/* Header with Add Word */}
+      <div className="bg-white border-b border-gray-200 p-3 flex-shrink-0">
+        <form onSubmit={addWord} className="space-y-2">
+          <div className="flex space-x-2">
+            <input
+              type="text"
+              value={newWord}
+              onChange={(e) => setNewWord(e.target.value)}
+              placeholder="영어 단어 입력..."
+              className="flex-1 px-2 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black"
+              required
+            />
+            <select
+              value={mode}
+              onChange={(e) => setMode(e.target.value as 'korean' | 'english')}
+              className="px-2 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-black"
+            >
+              <option value="korean">한국어</option>
+              <option value="english">English</option>
+            </select>
             <button
               type="submit"
               disabled={loading}
-              className="bg-black text-white px-4 py-2 rounded-md text-sm hover:bg-gray-800 disabled:opacity-50"
+              className="bg-black text-white px-3 py-2 rounded text-sm hover:bg-gray-800 disabled:opacity-50"
             >
-              {loading ? '추가 중...' : '단어 추가'}
+              {loading ? '추가 중' : '추가'}
             </button>
           </div>
           
           {error && (
-            <div className="text-red-600 text-sm bg-red-50 border border-red-200 p-3 rounded-md">{error}</div>
+            <div className="text-red-600 text-xs bg-red-50 border border-red-200 p-2 rounded">{error}</div>
           )}
         </form>
       </div>
 
-      <div className="border border-gray-200 rounded-lg">
-        <div className="px-4 py-3 border-b border-gray-200">
-          <h2 className="font-bold text-black">내 단어 목록 ({words?.length || 0}개)</h2>
+      {/* Word List */}
+      <div className="flex-1 overflow-y-auto">
+        <div className="px-3 py-2 bg-gray-50 border-b border-gray-200 flex-shrink-0">
+          <h2 className="text-sm font-medium text-black">내 단어 목록 ({words?.length || 0}개)</h2>
         </div>
         
         <div className="divide-y divide-gray-200">
@@ -285,29 +281,29 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
             const isEditing = editingWord === word.id
             
             return (
-              <div key={word.id} className="p-4">
+              <div key={word.id} className="p-3">
                 <div 
                   className="flex items-center justify-between mb-2 cursor-pointer"
                   onClick={() => toggleWordExpansion(word.id)}
                 >
-                  <div className="flex items-center space-x-3">
-                    <span className="text-black font-medium text-lg hover:text-gray-600">
+                  <div className="flex items-center space-x-2">
+                    <span className="text-black font-medium hover:text-gray-600">
                       {word.word}
                     </span>
-                  </div>
-                  <div className="flex items-center space-x-2" onClick={(e) => e.stopPropagation()}>
-                    <span className="text-xs text-gray-500 px-2 py-1 bg-gray-100 rounded">
+                    <span className="text-xs text-gray-500 px-1 py-1 bg-gray-100 rounded">
                       {word.user_progress?.familiarity || 0}/5
                     </span>
+                  </div>
+                  <div className="flex items-center space-x-1" onClick={(e) => e.stopPropagation()}>
                     <button
                       onClick={() => startEditing(word)}
-                      className="text-gray-600 hover:text-black text-sm px-2 py-1 border border-gray-300 rounded hover:bg-gray-50"
+                      className="text-gray-600 hover:text-black text-xs px-2 py-1 border border-gray-300 rounded hover:bg-gray-50"
                     >
                       수정
                     </button>
                     <button
                       onClick={() => deleteWord(word.id)}
-                      className="text-red-600 hover:text-red-800 text-sm px-2 py-1 border border-red-300 rounded hover:bg-red-50"
+                      className="text-red-600 hover:text-red-800 text-xs px-2 py-1 border border-red-300 rounded hover:bg-red-50"
                     >
                       삭제
                     </button>
@@ -315,46 +311,50 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                 </div>
                 
                 {isExpanded && (
-                  <div className="mt-3 space-y-2">
+                  <div className="mt-2 space-y-2">
                     {isEditing ? (
-                      <div className="space-y-3">
-                        <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">한국어 정의</label>
-                          <textarea
-                            value={editForm.korean_def}
-                            onChange={(e) => setEditForm({...editForm, korean_def: e.target.value})}
-                            className="w-full text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black"
-                            rows={2}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">영어 정의</label>
-                          <textarea
-                            value={editForm.english_def}
-                            onChange={(e) => setEditForm({...editForm, english_def: e.target.value})}
-                            className="w-full text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black"
-                            rows={2}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">어원</label>
-                          <input
-                            value={editForm.etymology}
-                            onChange={(e) => setEditForm({...editForm, etymology: e.target.value})}
-                            className="w-full text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">발음</label>
-                          <input
-                            value={editForm.pronunciation}
-                            onChange={(e) => setEditForm({...editForm, pronunciation: e.target.value})}
-                            className="w-full text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black"
-                          />
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-1 gap-2">
+                          <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">한국어 정의</label>
+                            <textarea
+                              value={editForm.korean_def}
+                              onChange={(e) => setEditForm({...editForm, korean_def: e.target.value})}
+                              className="w-full text-xs border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black"
+                              rows={2}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">영어 정의</label>
+                            <textarea
+                              value={editForm.english_def}
+                              onChange={(e) => setEditForm({...editForm, english_def: e.target.value})}
+                              className="w-full text-xs border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black"
+                              rows={2}
+                            />
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-xs font-medium text-gray-700 mb-1">어원</label>
+                              <input
+                                value={editForm.etymology}
+                                onChange={(e) => setEditForm({...editForm, etymology: e.target.value})}
+                                className="w-full text-xs border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-gray-700 mb-1">발음</label>
+                              <input
+                                value={editForm.pronunciation}
+                                onChange={(e) => setEditForm({...editForm, pronunciation: e.target.value})}
+                                className="w-full text-xs border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black"
+                              />
+                            </div>
+                          </div>
                         </div>
                         <div>
                           <label className="block text-xs font-medium text-gray-700 mb-1">유의어</label>
-                          <div className="border border-gray-300 rounded px-2 py-1 min-h-[2rem] flex flex-wrap gap-1 items-center">
+                          <div className="border border-gray-300 rounded px-2 py-1 min-h-[1.5rem] flex flex-wrap gap-1 items-center">
                             {editForm.synonyms.map((synonym, index) => (
                               <span key={index} className="bg-gray-100 text-gray-800 px-2 py-1 rounded-full text-xs flex items-center gap-1">
                                 {synonym}
@@ -369,8 +369,8 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                             ))}
                             <input
                               type="text"
-                              className="flex-1 min-w-[100px] border-none outline-none text-sm"
-                              placeholder="Add synonym..."
+                              className="flex-1 min-w-[80px] border-none outline-none text-xs"
+                              placeholder="유의어 추가..."
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ',') {
                                   e.preventDefault()
@@ -382,8 +382,8 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                           </div>
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">Antonyms</label>
-                          <div className="border border-gray-300 rounded px-2 py-1 min-h-[2rem] flex flex-wrap gap-1 items-center">
+                          <label className="block text-xs font-medium text-gray-700 mb-1">반대어</label>
+                          <div className="border border-gray-300 rounded px-2 py-1 min-h-[1.5rem] flex flex-wrap gap-1 items-center">
                             {editForm.antonyms.map((antonym, index) => (
                               <span key={index} className="bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs flex items-center gap-1">
                                 {antonym}
@@ -398,8 +398,8 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                             ))}
                             <input
                               type="text"
-                              className="flex-1 min-w-[100px] border-none outline-none text-sm"
-                              placeholder="Add antonym..."
+                              className="flex-1 min-w-[80px] border-none outline-none text-xs"
+                              placeholder="반대어 추가..."
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ',') {
                                   e.preventDefault()
@@ -411,7 +411,7 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                           </div>
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">Derivatives</label>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">파생어</label>
                           <div className="space-y-2">
                             <div className="flex flex-wrap gap-1">
                               {editForm.derivatives.map((derivative, index) => (
@@ -427,11 +427,11 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                                 </span>
                               ))}
                             </div>
-                            <div className="flex gap-2">
+                            <div className="flex gap-1">
                               <input
                                 type="text"
-                                placeholder="Word..."
-                                className="flex-1 text-sm border border-gray-300 rounded px-2 py-1 derivative-input"
+                                placeholder="단어..."
+                                className="flex-1 text-xs border border-gray-300 rounded px-2 py-1 derivative-input"
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') {
                                     e.preventDefault()
@@ -447,8 +447,8 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                               />
                               <input
                                 type="text"
-                                placeholder="Type (noun, verb, etc.)"
-                                className="flex-1 text-sm border border-gray-300 rounded px-2 py-1 derivative-input"
+                                placeholder="품사..."
+                                className="flex-1 text-xs border border-gray-300 rounded px-2 py-1 derivative-input"
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') {
                                     e.preventDefault()
@@ -474,74 +474,74 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                                     inputs[1].value = ''
                                   }
                                 }}
-                                className="bg-green-600 text-white px-3 py-1 rounded text-xs hover:bg-green-700"
+                                className="bg-green-600 text-white px-2 py-1 rounded text-xs hover:bg-green-700"
                               >
-                                Add
+                                추가
                               </button>
                             </div>
                           </div>
                         </div>
-                        <div className="flex space-x-2">
+                        <div className="flex space-x-2 pt-2">
                           <button
                             onClick={() => saveEdit(word.id)}
-                            className="bg-black text-white px-3 py-1 rounded text-sm hover:bg-gray-800"
+                            className="bg-black text-white px-3 py-2 rounded text-xs hover:bg-gray-800 flex-1"
                           >
                             저장
                           </button>
                           <button
                             onClick={cancelEditing}
-                            className="border border-gray-300 text-gray-700 px-3 py-1 rounded text-sm hover:bg-gray-50"
+                            className="border border-gray-300 text-gray-700 px-3 py-2 rounded text-xs hover:bg-gray-50 flex-1"
                           >
                             취소
                           </button>
                         </div>
                       </div>
                     ) : (
-                      <div className="space-y-2">
-                        <div className="flex items-center text-xs text-gray-500 space-x-4">
-                          <span>Familiarity: {word.user_progress?.familiarity || 0}/5</span>
-                          <span>Reviews: {word.user_progress?.review_count || 0}</span>
+                      <div className="space-y-1">
+                        <div className="flex items-center text-xs text-gray-500 space-x-3">
+                          <span>숙련도: {word.user_progress?.familiarity || 0}/5</span>
+                          <span>복습: {word.user_progress?.review_count || 0}회</span>
                         </div>
                         
                         {word.pronunciation && (
-                          <p className="text-sm text-gray-600">
-                            <strong>Pronunciation:</strong> {word.pronunciation}
+                          <p className="text-xs text-gray-600">
+                            <strong>발음:</strong> {word.pronunciation}
                           </p>
                         )}
                         
                         {word.korean_def && (
-                          <p className="text-sm text-gray-700">
-                            <strong>Korean:</strong> {word.korean_def}
+                          <p className="text-xs text-gray-700">
+                            <strong>한국어:</strong> {word.korean_def}
                           </p>
                         )}
                         
                         {word.english_def && (
-                          <p className="text-sm text-gray-700">
+                          <p className="text-xs text-gray-700">
                             <strong>English:</strong> {word.english_def}
                           </p>
                         )}
                         
                         {word.etymology && (
-                          <p className="text-sm text-gray-600">
-                            <strong>Etymology:</strong> {word.etymology}
+                          <p className="text-xs text-gray-600">
+                            <strong>어원:</strong> {word.etymology}
                           </p>
                         )}
                         
                         {word.synonyms && word.synonyms.length > 0 && (
-                          <p className="text-sm text-gray-600">
-                            <strong>Synonyms:</strong> {word.synonyms.map(s => s.synonym).join(', ')}
+                          <p className="text-xs text-gray-600">
+                            <strong>유의어:</strong> {word.synonyms.map(s => s.synonym).join(', ')}
                           </p>
                         )}
                         
                         {word.antonyms && word.antonyms.length > 0 && (
-                          <p className="text-sm text-gray-600">
-                            <strong>Antonyms:</strong> {word.antonyms.map(a => a.antonym).join(', ')}
+                          <p className="text-xs text-gray-600">
+                            <strong>반대어:</strong> {word.antonyms.map(a => a.antonym).join(', ')}
                           </p>
                         )}
                         
                         {word.derivatives && word.derivatives.length > 0 && (
-                          <p className="text-sm text-gray-600">
-                            <strong>Derivatives:</strong> {word.derivatives.map(d => `${d.derivative} (${d.type})`).join(', ')}
+                          <p className="text-xs text-gray-600">
+                            <strong>파생어:</strong> {word.derivatives.map(d => `${d.derivative} (${d.type})`).join(', ')}
                           </p>
                         )}
                       </div>
@@ -553,8 +553,8 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
           })}
           
           {(!words || words.length === 0) && (
-            <div className="p-6 text-center text-gray-500">
-              <div className="text-base">아직 단어가 없습니다. 위에서 첫 번째 단어를 추가해보세요!</div>
+            <div className="p-4 text-center text-gray-500">
+              <div className="text-sm">아직 단어가 없습니다. 위에서 첫 번째 단어를 추가해보세요!</div>
             </div>
           )}
         </div>
