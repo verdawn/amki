@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import WordManager from './WordManager'
 import FlashcardStudy from './FlashcardStudy'
+import EnhancedFlashcardStudy from './EnhancedFlashcardStudy'
 import CategoryLearning from './CategoryLearning'
 import LearningDashboard from './LearningDashboard'
+import WeaknessAnalysis from './WeaknessAnalysis'
+import PerformanceDashboard from './PerformanceDashboard'
 import DeckManager from './DeckManager'
 import WelcomePage from './WelcomePage'
 import ProfileSettings from './ProfileSettings'
@@ -21,7 +24,7 @@ interface DashboardProps {
 }
 
 type ActiveTab = 'welcome' | 'words' | 'decks' | 'study' | 'profile'
-type StudyMode = 'menu' | 'flashcards' | 'category' | 'analytics'
+type StudyMode = 'menu' | 'flashcards' | 'enhanced' | 'category' | 'analytics' | 'weakness' | 'performance'
 
 const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpdate }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('welcome')
@@ -87,17 +90,33 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
 
                 {/* Study Options */}
                 <div className="flex-1 overflow-y-auto p-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl mx-auto">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-w-6xl mx-auto">
                     
-                    {/* Flashcard Study */}
+                    {/* Enhanced Flashcard Study */}
+                    <div
+                      onClick={() => setStudyMode('enhanced')}
+                      className="bg-gradient-to-br from-blue-50 to-indigo-50 p-6 rounded-lg border border-blue-200 cursor-pointer hover:border-blue-300 hover:shadow-md transition-all"
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="text-3xl">🚀</div>
+                        <div className="text-xs bg-blue-500 text-white px-2 py-1 rounded-full">NEW</div>
+                      </div>
+                      <h3 className="text-lg font-semibold text-black mb-2">Enhanced 복습</h3>
+                      <p className="text-sm text-gray-600 mb-4">
+                        SM-2 알고리즘 기반의 과학적 스페이스드 리피티션으로 효율적인 학습을 제공합니다.
+                      </p>
+                      <div className="text-xs text-blue-600 font-medium">시작하기 →</div>
+                    </div>
+
+                    {/* Legacy Flashcard Study */}
                     <div
                       onClick={() => setStudyMode('flashcards')}
                       className="bg-white p-6 rounded-lg border border-gray-200 cursor-pointer hover:border-blue-300 hover:shadow-md transition-all"
                     >
                       <div className="text-3xl mb-3">🎯</div>
-                      <h3 className="text-lg font-semibold text-black mb-2">복습 학습</h3>
+                      <h3 className="text-lg font-semibold text-black mb-2">기본 복습</h3>
                       <p className="text-sm text-gray-600 mb-4">
-                        간격 반복 알고리즘을 기반으로 복습이 필요한 단어들을 학습합니다.
+                        기존 방식의 복습 학습으로 익숙한 인터페이스를 제공합니다.
                       </p>
                       <div className="text-xs text-blue-600 font-medium">시작하기 →</div>
                     </div>
@@ -123,9 +142,41 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
                       <div className="text-3xl mb-3">📊</div>
                       <h3 className="text-lg font-semibold text-black mb-2">학습 분석</h3>
                       <p className="text-sm text-gray-600 mb-4">
-                        학습 진도와 성과를 분석하고 취약점을 파악합니다.
+                        학습 진도와 성과를 분석하고 통계를 확인합니다.
                       </p>
                       <div className="text-xs text-blue-600 font-medium">보기 →</div>
+                    </div>
+
+                    {/* Weakness Analysis */}
+                    <div
+                      onClick={() => setStudyMode('weakness')}
+                      className="bg-gradient-to-br from-red-50 to-orange-50 p-6 rounded-lg border border-red-200 cursor-pointer hover:border-red-300 hover:shadow-md transition-all"
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="text-3xl">🎯</div>
+                        <div className="text-xs bg-red-500 text-white px-2 py-1 rounded-full">AI</div>
+                      </div>
+                      <h3 className="text-lg font-semibold text-black mb-2">취약점 분석</h3>
+                      <p className="text-sm text-gray-600 mb-4">
+                        AI 기반 취약점 파악 및 맞춤형 학습 방법을 제안합니다.
+                      </p>
+                      <div className="text-xs text-red-600 font-medium">분석 시작 →</div>
+                    </div>
+
+                    {/* Performance Dashboard */}
+                    <div
+                      onClick={() => setStudyMode('performance')}
+                      className="bg-gradient-to-br from-purple-50 to-pink-50 p-6 rounded-lg border border-purple-200 cursor-pointer hover:border-purple-300 hover:shadow-md transition-all"
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="text-3xl">🏆</div>
+                        <div className="text-xs bg-purple-500 text-white px-2 py-1 rounded-full">PRO</div>
+                      </div>
+                      <h3 className="text-lg font-semibold text-black mb-2">성과 대시보드</h3>
+                      <p className="text-sm text-gray-600 mb-4">
+                        학습 성과를 종합적으로 분석하고 성취 배지를 확인합니다.
+                      </p>
+                      <div className="text-xs text-purple-600 font-medium">성과 보기 →</div>
                     </div>
 
                     {/* Quick Stats */}
@@ -153,6 +204,13 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
               </div>
             )}
             
+            {studyMode === 'enhanced' && (
+              <EnhancedFlashcardStudy 
+                token={token} 
+                onBack={() => setStudyMode('menu')}
+              />
+            )}
+            
             {studyMode === 'flashcards' && (
               <FlashcardStudy 
                 token={token} 
@@ -170,6 +228,18 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
             {studyMode === 'analytics' && (
               <LearningDashboard 
                 token={token} 
+              />
+            )}
+            
+            {studyMode === 'weakness' && (
+              <WeaknessAnalysis 
+                token={token}
+              />
+            )}
+            
+            {studyMode === 'performance' && (
+              <PerformanceDashboard 
+                token={token}
               />
             )}
           </>

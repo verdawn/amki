@@ -1,0 +1,218 @@
+/* Enhanced Flashcard Study Animations */
+
+.cardContainer {
+  perspective: 1000px;
+}
+
+.flashcard {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+              box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+              opacity 0.2s ease-out;
+  transform-style: preserve-3d;
+}
+
+.flashcard:hover {
+  transform: translateY(-4px);
+}
+
+.flashcard.dragging {
+  transition: none;
+  z-index: 50;
+}
+
+.progressStep {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.progressStep.completed {
+  background: linear-gradient(135deg, #10b981, #059669);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.4);
+}
+
+.swipeHint {
+  animation: swipeHintPulse 2s infinite;
+}
+
+@keyframes swipeHintPulse {
+  0%, 100% { 
+    opacity: 0.7; 
+    transform: translateX(-50%) scale(1);
+  }
+  50% { 
+    opacity: 1; 
+    transform: translateX(-50%) scale(1.05);
+  }
+}
+
+.swipeIndicator {
+  animation: swipeIndicatorBounce 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+}
+
+@keyframes swipeIndicatorBounce {
+  0% { 
+    transform: translateY(-50%) scale(0.8);
+    opacity: 0;
+  }
+  50% {
+    transform: translateY(-50%) scale(1.1);
+    opacity: 0.8;
+  }
+  100% { 
+    transform: translateY(-50%) scale(1);
+    opacity: 1;
+  }
+}
+
+.confidenceButton {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.confidenceButton:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+.confidenceButton.active {
+  animation: confidenceSelected 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+}
+
+@keyframes confidenceSelected {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+
+.answerButton {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.answerButton::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+  transition: left 0.5s;
+}
+
+.answerButton:hover::before {
+  left: 100%;
+}
+
+.answerButton:active {
+  transform: scale(0.95);
+}
+
+.scoreAnimation {
+  animation: scorePopup 1.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) forwards;
+}
+
+@keyframes scorePopup {
+  0% {
+    transform: translateX(-50%) scale(0) rotate(-180deg);
+    opacity: 0;
+  }
+  50% {
+    transform: translateX(-50%) scale(1.2) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-50%) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.sessionCompleteGradient {
+  background: linear-gradient(135deg, 
+    #667eea 0%, 
+    #764ba2 50%, 
+    #f093fb 100%);
+  animation: gradientShift 3s ease-in-out infinite;
+}
+
+@keyframes gradientShift {
+  0%, 100% { 
+    background-position: 0% 50%; 
+  }
+  50% { 
+    background-position: 100% 50%; 
+  }
+}
+
+.statCard {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transform: translateY(20px);
+  opacity: 0;
+  animation: statCardSlideIn 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.statCard:nth-child(1) { animation-delay: 0.1s; }
+.statCard:nth-child(2) { animation-delay: 0.2s; }
+.statCard:nth-child(3) { animation-delay: 0.3s; }
+.statCard:nth-child(4) { animation-delay: 0.4s; }
+
+@keyframes statCardSlideIn {
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.statCard:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+/* Mobile optimizations */
+@media (max-width: 768px) {
+  .flashcard {
+    margin: 0 8px;
+  }
+  
+  .swipeHint {
+    font-size: 0.75rem;
+    padding: 4px 12px;
+  }
+  
+  .swipeIndicator {
+    width: 48px;
+    height: 48px;
+  }
+  
+  .confidenceButton {
+    width: 40px;
+    height: 40px;
+    font-size: 0.875rem;
+  }
+}
+
+/* Accessibility improvements */
+@media (prefers-reduced-motion: reduce) {
+  .flashcard,
+  .progressStep,
+  .confidenceButton,
+  .answerButton,
+  .statCard {
+    animation: none;
+    transition: none;
+  }
+  
+  .swipeHint {
+    animation: none;
+  }
+}
+
+/* High contrast mode */
+@media (prefers-contrast: high) {
+  .flashcard {
+    border-width: 3px;
+  }
+  
+  .swipeIndicator {
+    border: 2px solid currentColor;
+  }
+}
