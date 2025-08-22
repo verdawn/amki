@@ -33,27 +33,33 @@ type Word struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 	
 	// Relations
-	UserWords []UserWord `json:"user_words"`
-	DeckWords []DeckWord `json:"deck_words"`
-	Synonyms  []Synonym  `json:"synonyms"`
-	Antonyms  []Antonym  `json:"antonyms"`
-	Derivatives []Derivative `json:"derivatives"`
+	UserWords    []UserWord    `json:"user_words"`
+	DeckWords    []DeckWord    `json:"deck_words"`
+	Synonyms     []Synonym     `json:"synonyms"`
+	Antonyms     []Antonym     `json:"antonyms"`
+	Derivatives  []Derivative  `json:"derivatives"`
+	WordTypes    []WordType    `json:"word_types" gorm:"foreignKey:WordID"`
+	WordMetadata *WordMetadata `json:"word_metadata"`
+	LearningStats []LearningStat `json:"learning_stats"`
 }
 
 // UserWord represents user-specific word progress
 type UserWord struct {
-	ID           uint      `json:"id" gorm:"primaryKey"`
-	UserID       uint      `json:"user_id" gorm:"not null"`
-	WordID       uint      `json:"word_id" gorm:"not null"`
-	Familiarity  int       `json:"familiarity" gorm:"default:0"` // 0-5 scale
-	LastReviewed *time.Time `json:"last_reviewed"`
-	NextReview   *time.Time `json:"next_review"`
-	ReviewCount  int       `json:"review_count" gorm:"default:0"`
-	CorrectCount int       `json:"correct_count" gorm:"default:0"`
-	IntervalDays float64   `json:"interval_days" gorm:"default:0.5"` // Days until next review
-	EaseFactor   float64   `json:"ease_factor" gorm:"default:2.5"`   // Spaced repetition ease factor
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID              uint      `json:"id" gorm:"primaryKey"`
+	UserID          uint      `json:"user_id" gorm:"not null"`
+	WordID          uint      `json:"word_id" gorm:"not null"`
+	Familiarity     int       `json:"familiarity" gorm:"default:0"` // 0-5 scale
+	LastReviewed    *time.Time `json:"last_reviewed"`
+	NextReview      *time.Time `json:"next_review"`
+	ReviewCount     int       `json:"review_count" gorm:"default:0"`
+	CorrectCount    int       `json:"correct_count" gorm:"default:0"`
+	IntervalDays    float64   `json:"interval_days" gorm:"default:0.5"` // Days until next review
+	EaseFactor      float64   `json:"ease_factor" gorm:"default:2.5"`   // Spaced repetition ease factor
+	MasteryLevel    float64   `json:"mastery_level" gorm:"default:0"`   // 0-100 scale
+	ConfidenceScore float64   `json:"confidence_score" gorm:"default:0"`// 0-100 scale
+	LearningMethod  string    `json:"learning_method" gorm:"default:flashcard"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 	
 	// Relations
 	User User `json:"user"`
@@ -137,6 +143,23 @@ type StudySession struct {
 	Deck Deck `json:"deck"`
 }
 
+// WordStudyRecord represents individual word study records for analytics
+type WordStudyRecord struct {
+	ID           uint      `json:"id" gorm:"primaryKey"`
+	UserID       uint      `json:"user_id" gorm:"not null"`
+	WordID       uint      `json:"word_id" gorm:"not null"`
+	IsCorrect    bool      `json:"is_correct"`
+	Confidence   int       `json:"confidence" gorm:"default:3"` // 1-5 scale
+	StudyMode    string    `json:"study_mode" gorm:"not null"`  // "korean", "english", etc.
+	ResponseTime int       `json:"response_time"`               // milliseconds
+	MasteryAfter float64   `json:"mastery_after"`               // mastery level after this study
+	CreatedAt    time.Time `json:"created_at"`
+	
+	// Relations
+	User User `json:"user"`
+	Word Word `json:"word"`
+}
+
 // Admin represents an administrator account
 type Admin struct {
 	ID        uint      `json:"id" gorm:"primaryKey"`
@@ -147,4 +170,75 @@ type Admin struct {
 	IsActive  bool      `json:"is_active" gorm:"default:true"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// WordType represents the part of speech for words
+type WordType struct {
+	ID        uint      `json:"id" gorm:"primaryKey"`
+	WordID    uint      `json:"word_id" gorm:"not null"`
+	Type      string    `json:"type" gorm:"not null"` // noun, verb, adjective, etc.
+	IsPrimary bool      `json:"is_primary" gorm:"default:false"`
+	CreatedAt time.Time `json:"created_at"`
+	
+	// Relations
+	Word Word `json:"word"`
+}
+
+// WordMetadata represents enhanced metadata for words
+type WordMetadata struct {
+	ID               uint      `json:"id" gorm:"primaryKey"`
+	WordID           uint      `json:"word_id" gorm:"uniqueIndex;not null"`
+	DifficultyLevel  *int      `json:"difficulty_level"` // 1-10 scale
+	FrequencyRank    *int      `json:"frequency_rank"`   // Word frequency ranking
+	Category         string    `json:"category"`         // academic, business, casual, etc.
+	Tags             string    `json:"tags"`             // JSON array of tags
+	PhoneticIPA      string    `json:"phonetic_ipa"`     // IPA pronunciation
+	AudioURL         string    `json:"audio_url"`        // Audio file URL
+	ExampleSentences string    `json:"example_sentences"`// JSON array of examples
+	Notes            string    `json:"notes"`            // Additional notes
+	Source           string    `json:"source" gorm:"default:manual"`
+	WordLength       *int      `json:"word_length"`
+	SyllableCount    *int      `json:"syllable_count"`
+	IsCompound       bool      `json:"is_compound" gorm:"default:false"`
+	RootWord         string    `json:"root_word"`
+	LanguageOrigin   string    `json:"language_origin"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+	
+	// Relations
+	Word Word `json:"word"`
+}
+
+// LearningStat represents enhanced learning statistics
+type LearningStat struct {
+	ID               uint       `json:"id" gorm:"primaryKey"`
+	UserID           uint       `json:"user_id" gorm:"not null"`
+	WordID           uint       `json:"word_id" gorm:"not null"`
+	TotalReviews     int        `json:"total_reviews" gorm:"default:0"`
+	CorrectReviews   int        `json:"correct_reviews" gorm:"default:0"`
+	IncorrectReviews int        `json:"incorrect_reviews" gorm:"default:0"`
+	AvgResponseTime  float64    `json:"avg_response_time" gorm:"default:0"`
+	LongestStreak    int        `json:"longest_streak" gorm:"default:0"`
+	CurrentStreak    int        `json:"current_streak" gorm:"default:0"`
+	MasteryScore     float64    `json:"mastery_score" gorm:"default:0"`      // 0-100 calculated score
+	ConfidenceScore  float64    `json:"confidence_score" gorm:"default:0"`   // 0-100 calculated score
+	LearningMethod   string     `json:"learning_method" gorm:"default:flashcard"`
+	FirstSeen        *time.Time `json:"first_seen"`
+	LastReviewed     *time.Time `json:"last_reviewed"`
+	LastMastered     *time.Time `json:"last_mastered"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	
+	// Relations
+	User User `json:"user"`
+	Word Word `json:"word"`
+}
+
+// MigrationLog tracks database migrations
+type MigrationLog struct {
+	ID          uint      `json:"id" gorm:"primaryKey"`
+	Version     string    `json:"version" gorm:"not null"`
+	Description string    `json:"description"`
+	ExecutedAt  time.Time `json:"executed_at"`
+	Success     bool      `json:"success" gorm:"default:true"`
 }

@@ -284,7 +284,7 @@ func GetAllWords(c *gin.Context) {
 	
 	// Fetch words with applied filters and sorting
 	var words []models.Word
-	if err := query.Preload("Synonyms").Preload("Antonyms").Preload("Derivatives").
+	if err := query.Preload("Synonyms").Preload("Antonyms").Preload("Derivatives").Preload("WordTypes").
 		Order(orderClause).
 		Offset(offset).Limit(limit).Find(&words).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch words"})

@@ -58,11 +58,36 @@ const WordListItem: React.FC<WordListItemProps> = ({
     (word.antonyms && word.antonyms.length > 0) ||
     (word.derivatives && word.derivatives.length > 0)
 
-  // Mock word type data - in real app, this would come from the API
-  const getWordType = (word: string) => {
-    const types = ['명사', '동사', '형용사', '부사', '전치사', '접속사', '감탄사']
-    const hash = word.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0)
-    return types[hash % types.length]
+  // Get primary word type from real data
+  const getPrimaryWordType = () => {
+    if (!word.word_types || word.word_types.length === 0) {
+      return null
+    }
+    
+    // Find primary type first
+    const primaryType = word.word_types.find(wt => wt.is_primary)
+    if (primaryType) {
+      return primaryType.type
+    }
+    
+    // If no primary type, return the first one
+    return word.word_types[0].type
+  }
+
+  // Convert English POS to Korean
+  const getKoreanPOS = (englishType: string) => {
+    const posMap: Record<string, string> = {
+      'noun': '명사',
+      'verb': '동사', 
+      'adjective': '형용사',
+      'adverb': '부사',
+      'pronoun': '대명사',
+      'preposition': '전치사',
+      'conjunction': '접속사',
+      'interjection': '감탄사',
+      'determiner': '한정사'
+    }
+    return posMap[englishType.toLowerCase()] || englishType
   }
 
   // Mock monitoring data - in real app, this would come from the API
@@ -77,7 +102,8 @@ const WordListItem: React.FC<WordListItemProps> = ({
   }
 
   const monitoringData = getMonitoringData()
-  const wordType = getWordType(word.word)
+  const primaryWordType = getPrimaryWordType()
+  const wordTypeDisplay = primaryWordType ? getKoreanPOS(primaryWordType) : null
   
   // 난이도 분석
   const difficultyAnalysis = analyzeWordDifficulty(word)
@@ -131,9 +157,11 @@ const WordListItem: React.FC<WordListItemProps> = ({
                 {getStatusBadge(word.status)}
                 
                 {/* Word Type Badge */}
-                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
-                  {wordType}
-                </span>
+                {wordTypeDisplay && (
+                  <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                    {wordTypeDisplay}
+                  </span>
+                )}
                 
                 {/* Difficulty Badge */}
                 <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getDifficultyColor(difficultyAnalysis.overallDifficulty)}`}>

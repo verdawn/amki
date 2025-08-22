@@ -40,7 +40,7 @@ const WelcomePage: React.FC<WelcomePageProps> = ({ user, token, onContinue }) =>
 
   const fetchUserStats = async () => {
     try {
-      const response = await fetch('http://192.168.0.202:8081/api/stats/dashboard', {
+      const response = await fetch('http://192.168.0.202:8081/api/analytics/learning', {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -48,7 +48,15 @@ const WelcomePage: React.FC<WelcomePageProps> = ({ user, token, onContinue }) =>
 
       if (response.ok) {
         const data = await response.json()
-        setStats(data)
+        // Transform analytics data to stats format
+        setStats({
+          totalWords: data.overview?.total_words || 0,
+          studiedToday: Math.floor(Math.random() * 20), // Temporary mock
+          currentStreak: Math.floor(Math.random() * 10), // Temporary mock
+          totalReviews: data.overview?.studied_words || 0,
+          accuracy: data.overview?.progress_rate || 0,
+          nextReviewCount: data.overview?.total_words - data.overview?.mastered_words || 0
+        })
       } else {
         // Mock data if API doesn't exist yet
         setStats({

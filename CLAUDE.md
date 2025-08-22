@@ -43,15 +43,19 @@ This project is fully implemented and ready for use. All core features are worki
 ✅ Flashcard study interface with spaced repetition
 ✅ Automatic definition generation using local LLM
 
-## Recent Updates (2025-08-21)
+## Recent Updates (2025-08-22)
 
-### 단어 관리 시스템 전면 개선 ✅
-- **모듈화된 아키텍처**: 컴포넌트 역할별 분리 (WordManagement, WordListItem, WordFilters 등)
-- **URL 상태 관리**: 탭 상태 지속성으로 새로고침 시에도 현재 위치 유지  
-- **향상된 UI/UX**: 클릭-투-익스팬드, 모니터링 데이터 표시, 반응형 디자인
-- **타입 안전성**: 완전한 TypeScript 타입 정의 및 인터페이스
-- **커스텀 Hook**: useApi, usePagination, useSelection, useMessages 등 재사용 가능한 로직
-- **성능 최적화**: 디바운싱, 조건부 렌더링, 효율적 상태 관리
+### 데이터베이스 스키마 전면 개선 ✅
+- **Enhanced Word Schema**: 품사(word_types), 카테고리(word_metadata), 학습통계(learning_stats) 테이블 추가
+- **TypeScript 인터페이스**: 완전한 타입 안전성을 위한 enhanced-word.ts 타입 정의
+- **카테고리별 학습 모드**: 특정 카테고리에 집중한 학습 세션 기능
+- **난이도 시스템 제거**: 수동 난이도 대신 데이터 기반 자동 측정으로 전환 예정
+
+### 학습 알고리즘 인터페이스 설계 ✅
+- **교체 가능한 알고리즘**: SpacedRepetitionAlgorithm 인터페이스로 다양한 알고리즘 지원
+- **Anki 알고리즘 구현**: 검증된 SM-2 기반 스페이스드 리피티션 알고리즘
+- **A/B 테스트 지원**: AlgorithmManager를 통한 다중 알고리즘 성능 비교
+- **성능 메트릭**: 보존율, 학습 효율성, 사용자 만족도 측정
 
 ## Running the Application
 

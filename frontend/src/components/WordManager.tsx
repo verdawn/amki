@@ -1,4 +1,7 @@
 import { useState, useEffect } from 'react'
+import { EnhancedWordAPI } from '../services/enhanced-word-api'
+import { WordHelpers } from '../utils/word-helpers'
+import type { WordTypeEnum } from '../types/enhanced-word'
 
 interface Word {
   id: number
@@ -15,6 +18,10 @@ interface Word {
     review_count: number
     correct_count: number
   }
+  word_types?: Array<{ type: string; is_primary: boolean }>
+  word_metadata?: {
+    category?: string
+  }
 }
 
 interface WordManagerProps {
@@ -25,9 +32,17 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
   const [words, setWords] = useState<Word[]>([])
   const [newWord, setNewWord] = useState('')
   const [mode, setMode] = useState<'korean' | 'english'>('korean')
+  const [selectedWordType, setSelectedWordType] = useState<WordTypeEnum | ''>('')
+  const [selectedCategory, setSelectedCategory] = useState<string>('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [expandedWords, setExpandedWords] = useState<Set<number>>(new Set())
+  
+  // Filter states
+  const [searchTerm, setSearchTerm] = useState('')
+  const [filterWordType, setFilterWordType] = useState<WordTypeEnum | ''>('')
+  const [filterCategory, setFilterCategory] = useState<string>('')
+  const [showFilters, setShowFilters] = useState(false)
   const [editingWord, setEditingWord] = useState<number | null>(null)
   const [editForm, setEditForm] = useState({
     korean_def: '',
@@ -36,7 +51,9 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
     pronunciation: '',
     synonyms: [] as string[],
     antonyms: [] as string[],
-    derivatives: [] as { word: string; type: string }[]
+    derivatives: [] as { word: string; type: string }[],
+    word_type: '' as WordTypeEnum | '',
+    category: ''
   })
 
   useEffect(() => {
@@ -45,6 +62,7 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
 
   const fetchWords = async () => {
     try {
+      // First get basic words
       const response = await fetch('http://192.168.0.202:8081/api/words', {
         headers: {
           'Authorization': `Bearer ${token}`
@@ -52,8 +70,20 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
       })
 
       if (response.ok) {
-        const data = await response.json()
-        setWords(data)
+        const words = await response.json()
+        
+        // Enhance each word with metadata if available
+        const enhancedWords = await Promise.all(words.map(async (word: Word) => {
+          try {
+            const enhanced = await EnhancedWordAPI.getEnhancedWord(word.id)
+            return { ...word, ...enhanced }
+          } catch (error) {
+            // If enhanced data fails, return basic word
+            return word
+          }
+        }))
+        
+        setWords(enhancedWords)
       } else {
         setError('Failed to fetch words')
       }
@@ -84,8 +114,34 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
 
       if (response.ok) {
         const newWordData = await response.json()
+        
+        // Add word type if specified (simple manual selection)
+        if (selectedWordType) {
+          try {
+            await EnhancedWordAPI.addWordType(newWordData.id, {
+              type: selectedWordType,
+              is_primary: true
+            })
+          } catch (error) {
+            console.error('Failed to add word type:', error)
+          }
+        }
+        
+        // Add metadata if specified
+        if (selectedCategory) {
+          try {
+            await EnhancedWordAPI.updateWordMetadata(newWordData.id, {
+              category: selectedCategory || undefined
+            })
+          } catch (error) {
+            console.error('Failed to add metadata:', error)
+          }
+        }
+        
         setWords([newWordData, ...words])
         setNewWord('')
+        setSelectedWordType('')
+        setSelectedCategory('')
       } else {
         const data = await response.json()
         setError(data.error || 'Failed to add word')
@@ -109,6 +165,7 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
 
   const startEditing = (word: Word) => {
     setEditingWord(word.id)
+    const primaryType = word.word_types?.find(t => t.is_primary)?.type || ''
     setEditForm({
       korean_def: word.korean_def || '',
       english_def: word.english_def || '',
@@ -116,7 +173,9 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
       pronunciation: word.pronunciation || '',
       synonyms: word.synonyms?.map(s => s.synonym) || [],
       antonyms: word.antonyms?.map(a => a.antonym) || [],
-      derivatives: word.derivatives?.map(d => ({ word: d.derivative, type: d.type })) || []
+      derivatives: word.derivatives?.map(d => ({ word: d.derivative, type: d.type })) || [],
+      word_type: primaryType as WordTypeEnum | '',
+      category: word.word_metadata?.category || ''
     })
     // Ensure the word is expanded when editing starts
     setExpandedWords(prev => new Set([...prev, word.id]))
@@ -124,11 +183,22 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
 
   const cancelEditing = () => {
     setEditingWord(null)
-    setEditForm({ korean_def: '', english_def: '', etymology: '', pronunciation: '', synonyms: [], antonyms: [], derivatives: [] })
+    setEditForm({ 
+      korean_def: '', 
+      english_def: '', 
+      etymology: '', 
+      pronunciation: '', 
+      synonyms: [], 
+      antonyms: [], 
+      derivatives: [],
+      word_type: '',
+      category: ''
+    })
   }
 
   const saveEdit = async (wordId: number) => {
     try {
+      // Update basic word information
       const response = await fetch(`http://192.168.0.202:8081/api/words/${wordId}`, {
         method: 'PUT',
         headers: {
@@ -136,7 +206,10 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
-          ...editForm,
+          korean_def: editForm.korean_def,
+          english_def: editForm.english_def,
+          etymology: editForm.etymology,
+          pronunciation: editForm.pronunciation,
           synonyms: editForm.synonyms.join(', '),
           antonyms: editForm.antonyms.join(', '),
           derivatives: editForm.derivatives.map(d => `${d.word} (${d.type})`).join(', ')
@@ -144,9 +217,34 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
       })
 
       if (response.ok) {
+        // Update word type if specified
+        if (editForm.word_type) {
+          try {
+            await EnhancedWordAPI.addWordType(wordId, {
+              type: editForm.word_type,
+              is_primary: true
+            })
+          } catch (error) {
+            console.error('Failed to update word type:', error)
+          }
+        }
+        
+        // Update metadata if specified
+        if (editForm.category) {
+          try {
+            await EnhancedWordAPI.updateWordMetadata(wordId, {
+              category: editForm.category || undefined
+            })
+          } catch (error) {
+            console.error('Failed to update metadata:', error)
+          }
+        }
+        
         const updatedWord = await response.json()
         setWords(words.map(w => w.id === wordId ? updatedWord : w))
         setEditingWord(null)
+        // Fetch updated word data to show new metadata
+        fetchWords()
       } else {
         setError('Failed to update word')
       }
@@ -232,6 +330,38 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
     }))
   }
 
+  // Filter words based on search and filter criteria
+  const filteredWords = words.filter(word => {
+    // Search term filter
+    if (searchTerm) {
+      const searchLower = searchTerm.toLowerCase()
+      const matchesWord = word.word.toLowerCase().includes(searchLower)
+      const matchesKorean = word.korean_def?.toLowerCase().includes(searchLower)
+      const matchesEnglish = word.english_def?.toLowerCase().includes(searchLower)
+      if (!matchesWord && !matchesKorean && !matchesEnglish) return false
+    }
+    
+    // Word type filter
+    if (filterWordType) {
+      const primaryType = word.word_types?.find(t => t.is_primary)?.type
+      if (primaryType !== filterWordType) return false
+    }
+    
+    
+    // Category filter
+    if (filterCategory) {
+      if (word.word_metadata?.category !== filterCategory) return false
+    }
+    
+    return true
+  })
+
+  const clearFilters = () => {
+    setSearchTerm('')
+    setFilterWordType('')
+    setFilterCategory('')
+  }
+
   return (
     <div className="h-full flex flex-col overflow-hidden">
       {/* Header with Add Word */}
@@ -246,6 +376,21 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
               className="flex-1 px-2 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black"
               required
             />
+            <select
+              value={selectedWordType}
+              onChange={(e) => setSelectedWordType(e.target.value as WordTypeEnum | '')}
+              className="px-2 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-black"
+            >
+              <option value="">품사 선택</option>
+              <option value="noun">명사</option>
+              <option value="verb">동사</option>
+              <option value="adjective">형용사</option>
+              <option value="adverb">부사</option>
+              <option value="pronoun">대명사</option>
+              <option value="preposition">전치사</option>
+              <option value="conjunction">접속사</option>
+              <option value="interjection">감탄사</option>
+            </select>
             <select
               value={mode}
               onChange={(e) => setMode(e.target.value as 'korean' | 'english')}
@@ -269,14 +414,82 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
         </form>
       </div>
 
+      {/* Search and Filter Section */}
+      <div className="bg-white border-b border-gray-200 p-3 flex-shrink-0">
+        <div className="flex items-center space-x-2 mb-2">
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="단어 검색..."
+            className="flex-1 px-3 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black"
+          />
+          <button
+            onClick={() => setShowFilters(!showFilters)}
+            className={`px-3 py-2 border border-gray-300 rounded text-sm focus:outline-none ${
+              showFilters ? 'bg-gray-100' : 'bg-white'
+            } hover:bg-gray-50`}
+          >
+            필터 {showFilters ? '숨기기' : '보기'}
+          </button>
+          {(searchTerm || filterWordType || filterCategory) && (
+            <button
+              onClick={clearFilters}
+              className="px-3 py-2 bg-red-100 text-red-600 border border-red-300 rounded text-sm hover:bg-red-200"
+            >
+              초기화
+            </button>
+          )}
+        </div>
+        
+        {showFilters && (
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={filterWordType}
+              onChange={(e) => setFilterWordType(e.target.value as WordTypeEnum | '')}
+              className="px-2 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-black"
+            >
+              <option value="">모든 품사</option>
+              <option value="noun">명사</option>
+              <option value="verb">동사</option>
+              <option value="adjective">형용사</option>
+              <option value="adverb">부사</option>
+              <option value="pronoun">대명사</option>
+              <option value="preposition">전치사</option>
+              <option value="conjunction">접속사</option>
+              <option value="interjection">감탄사</option>
+            </select>
+            <select
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+              className="px-2 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-black"
+            >
+              <option value="">모든 카테고리</option>
+              <option value="academic">학술</option>
+              <option value="business">비즈니스</option>
+              <option value="casual">일상</option>
+              <option value="technical">기술</option>
+              <option value="medical">의학</option>
+              <option value="legal">법률</option>
+              <option value="scientific">과학</option>
+              <option value="literary">문학</option>
+              <option value="colloquial">구어체</option>
+            </select>
+          </div>
+        )}
+      </div>
+
       {/* Word List */}
       <div className="flex-1 overflow-y-auto">
-        <div className="px-3 py-2 bg-gray-50 border-b border-gray-200 flex-shrink-0">
-          <h2 className="text-sm font-medium text-black">내 단어 목록 ({words?.length || 0}개)</h2>
+        <div className="px-3 py-2 bg-gray-50 border-b border-gray-200 flex-shrink-0 flex justify-between items-center">
+          <h2 className="text-sm font-medium text-black">내 단어 목록 ({filteredWords?.length || 0}개)</h2>
+          {words?.length !== filteredWords?.length && (
+            <span className="text-xs text-gray-500">전체: {words?.length || 0}개</span>
+          )}
         </div>
         
         <div className="divide-y divide-gray-200">
-          {words?.map((word) => {
+          {filteredWords?.map((word) => {
             const isExpanded = expandedWords.has(word.id)
             const isEditing = editingWord === word.id
             
@@ -290,8 +503,18 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                     <span className="text-black font-medium hover:text-gray-600">
                       {word.word}
                     </span>
+                    {word.word_types?.find(t => t.is_primary) && (
+                      <span className="text-xs text-blue-600 px-2 py-1 bg-blue-50 border border-blue-200 rounded">
+                        {WordHelpers.formatWordTypeLabel(word.word_types.find(t => t.is_primary)?.type || '')}
+                      </span>
+                    )}
+                    {word.word_metadata?.category && (
+                      <span className="text-xs text-green-600 px-2 py-1 bg-green-50 border border-green-200 rounded">
+                        {WordHelpers.formatCategoryLabel(word.word_metadata.category)}
+                      </span>
+                    )}
                     <span className="text-xs text-gray-500 px-1 py-1 bg-gray-100 rounded">
-                      {word.user_progress?.familiarity || 0}/5
+                      숙련도: {word.user_progress?.familiarity || 0}/5
                     </span>
                   </div>
                   <div className="flex items-center space-x-1" onClick={(e) => e.stopPropagation()}>
@@ -333,7 +556,7 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                               rows={2}
                             />
                           </div>
-                          <div className="grid grid-cols-2 gap-2">
+                          <div className="grid grid-cols-2 gap-2 mb-2">
                             <div>
                               <label className="block text-xs font-medium text-gray-700 mb-1">어원</label>
                               <input
@@ -349,6 +572,45 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                                 onChange={(e) => setEditForm({...editForm, pronunciation: e.target.value})}
                                 className="w-full text-xs border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black"
                               />
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-xs font-medium text-gray-700 mb-1">품사</label>
+                              <select
+                                value={editForm.word_type}
+                                onChange={(e) => setEditForm({...editForm, word_type: e.target.value as WordTypeEnum | ''})}
+                                className="w-full text-xs border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black"
+                              >
+                                <option value="">선택 안함</option>
+                                <option value="noun">명사</option>
+                                <option value="verb">동사</option>
+                                <option value="adjective">형용사</option>
+                                <option value="adverb">부사</option>
+                                <option value="pronoun">대명사</option>
+                                <option value="preposition">전치사</option>
+                                <option value="conjunction">접속사</option>
+                                <option value="interjection">감탄사</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-gray-700 mb-1">카테고리</label>
+                              <select
+                                value={editForm.category}
+                                onChange={(e) => setEditForm({...editForm, category: e.target.value})}
+                                className="w-full text-xs border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black"
+                              >
+                                <option value="">선택 안함</option>
+                                <option value="academic">학술</option>
+                                <option value="business">비즈니스</option>
+                                <option value="casual">일상</option>
+                                <option value="technical">기술</option>
+                                <option value="medical">의학</option>
+                                <option value="legal">법률</option>
+                                <option value="scientific">과학</option>
+                                <option value="literary">문학</option>
+                                <option value="colloquial">구어체</option>
+                              </select>
                             </div>
                           </div>
                         </div>
@@ -501,6 +763,9 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                         <div className="flex items-center text-xs text-gray-500 space-x-3">
                           <span>숙련도: {word.user_progress?.familiarity || 0}/5</span>
                           <span>복습: {word.user_progress?.review_count || 0}회</span>
+                          {word.word_metadata?.category && (
+                            <span className="text-green-600">카테고리: {WordHelpers.formatCategoryLabel(word.word_metadata.category)}</span>
+                          )}
                         </div>
                         
                         {word.pronunciation && (
@@ -555,6 +820,18 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
           {(!words || words.length === 0) && (
             <div className="p-4 text-center text-gray-500">
               <div className="text-sm">아직 단어가 없습니다. 위에서 첫 번째 단어를 추가해보세요!</div>
+            </div>
+          )}
+          
+          {words?.length > 0 && filteredWords?.length === 0 && (
+            <div className="p-4 text-center text-gray-500">
+              <div className="text-sm">검색 조건에 맞는 단어가 없습니다.</div>
+              <button
+                onClick={clearFilters}
+                className="mt-2 text-blue-600 hover:text-blue-800 text-sm underline"
+              >
+                필터 초기화
+              </button>
             </div>
           )}
         </div>

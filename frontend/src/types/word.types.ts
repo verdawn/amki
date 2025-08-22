@@ -11,6 +11,14 @@ export interface Derivative {
   type: string
 }
 
+export interface WordType {
+  id: number
+  word_id: number
+  type: string
+  is_primary: boolean
+  created_at: string
+}
+
 export interface Word {
   id: number
   word: string
@@ -23,6 +31,7 @@ export interface Word {
   synonyms?: Synonym[]
   antonyms?: Antonym[]
   derivatives?: Derivative[]
+  word_types?: WordType[]
   created_at: string
   
   // User-specific fields

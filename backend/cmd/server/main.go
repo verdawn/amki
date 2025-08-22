@@ -66,6 +66,13 @@ func main() {
 		api.GET("/words/:id/schedule-preview", controllers.PreviewNextSchedule)
 		api.PUT("/words/:id/progress", controllers.UpdateWordProgress)
 		
+		// Enhanced word routes
+		api.GET("/words/:id/enhanced", controllers.GetEnhancedWord)
+		api.POST("/words/:id/types", controllers.AddWordType)
+		api.PUT("/words/:id/metadata", controllers.UpdateWordMetadata)
+		api.GET("/words/filter", controllers.GetWordsByFilter)
+		api.GET("/analytics/learning", controllers.GetLearningAnalytics)
+		
 		// Deck routes
 		api.POST("/decks", controllers.CreateDeck)
 		api.GET("/decks", controllers.GetDecks)
@@ -74,11 +81,24 @@ func main() {
 		api.DELETE("/decks/:id/words/:word_id", controllers.RemoveWordFromDeck)
 		api.DELETE("/decks/:id", controllers.DeleteDeck)
 		
-		// Study routes
+		// Study routes (legacy)
 		api.GET("/study/due", controllers.GetDueWords)
 		api.GET("/study/stats", controllers.GetStudyStats)
 		api.POST("/study/sessions", controllers.StartStudySession)
 		api.PUT("/study/sessions/:id/complete", controllers.CompleteStudySession)
+	}
+
+	// Enhanced study system with improved spaced repetition
+	enhancedStudy := controllers.NewEnhancedStudyController()
+	studyAPI := r.Group("/api/v2/study")
+	studyAPI.Use(controllers.AuthMiddleware())
+	{
+		studyAPI.GET("/due", enhancedStudy.GetDueWords)
+		studyAPI.POST("/submit", enhancedStudy.SubmitStudyResult)
+		studyAPI.GET("/statistics", enhancedStudy.GetUserStatistics)
+		studyAPI.GET("/algorithm", enhancedStudy.GetAlgorithmInfo)
+		studyAPI.POST("/algorithm/configure", enhancedStudy.ConfigureAlgorithm)
+		studyAPI.GET("/recommendations", enhancedStudy.GetRecommendedStudySettings)
 	}
 
 	// Admin protected routes
