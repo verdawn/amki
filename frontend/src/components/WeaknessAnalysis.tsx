@@ -140,15 +140,9 @@ const WeaknessAnalysis: React.FC<WeaknessAnalysisProps> = ({ token }) => {
   }
 
   const generateStudyPatterns = () => {
-    // Mock data for study patterns - in real app, this would come from actual study session data
-    const patterns: StudyPattern[] = [
-      { timeOfDay: '아침 (6-9시)', efficiency: 85, accuracy: 78 },
-      { timeOfDay: '오전 (9-12시)', efficiency: 92, accuracy: 85 },
-      { timeOfDay: '오후 (12-15시)', efficiency: 70, accuracy: 65 },
-      { timeOfDay: '저녁 (15-18시)', efficiency: 88, accuracy: 82 },
-      { timeOfDay: '밤 (18-21시)', efficiency: 75, accuracy: 72 },
-      { timeOfDay: '늦밤 (21-24시)', efficiency: 60, accuracy: 58 }
-    ]
+    // No real study pattern data available - set empty array
+    // In real app, this would come from actual study session data
+    const patterns: StudyPattern[] = []
     setStudyPatterns(patterns)
   }
 
@@ -197,8 +191,8 @@ const WeaknessAnalysis: React.FC<WeaknessAnalysisProps> = ({ token }) => {
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b border-gray-200 p-4 flex-shrink-0">
+      <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        {/* Header */}
         <div className="flex items-center justify-between">
           <h1 className="text-lg font-semibold text-black">취약점 분석 & 개선 제안</h1>
           <button
@@ -208,56 +202,67 @@ const WeaknessAnalysis: React.FC<WeaknessAnalysisProps> = ({ token }) => {
             새로고침
           </button>
         </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
         {/* Study Pattern Radar Chart */}
         <div className="bg-white p-4 rounded-lg border border-gray-200">
           <h3 className="text-sm font-medium text-black mb-4">시간대별 학습 효율성</h3>
-          <div className="h-64">
-            <Radar
-              data={{
-                labels: studyPatterns.map(p => p.timeOfDay),
-                datasets: [
-                  {
-                    label: '효율성',
-                    data: studyPatterns.map(p => p.efficiency),
-                    backgroundColor: 'rgba(59, 130, 246, 0.2)',
-                    borderColor: 'rgba(59, 130, 246, 1)',
-                    borderWidth: 2,
-                  },
-                  {
-                    label: '정확도',
-                    data: studyPatterns.map(p => p.accuracy),
-                    backgroundColor: 'rgba(34, 197, 94, 0.2)',
-                    borderColor: 'rgba(34, 197, 94, 1)',
-                    borderWidth: 2,
-                  }
-                ]
-              }}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                  legend: {
-                    position: 'top' as const,
-                  }
-                },
-                scales: {
-                  r: {
-                    angleLines: {
-                      display: false
+          {studyPatterns.length > 0 ? (
+            <>
+              <div className="h-64">
+                <Radar
+                  data={{
+                    labels: studyPatterns.map(p => p.timeOfDay),
+                    datasets: [
+                      {
+                        label: '효율성',
+                        data: studyPatterns.map(p => p.efficiency),
+                        backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                        borderColor: 'rgba(59, 130, 246, 1)',
+                        borderWidth: 2,
+                      },
+                      {
+                        label: '정확도',
+                        data: studyPatterns.map(p => p.accuracy),
+                        backgroundColor: 'rgba(34, 197, 94, 0.2)',
+                        borderColor: 'rgba(34, 197, 94, 1)',
+                        borderWidth: 2,
+                      }
+                    ]
+                  }}
+                  options={{
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                      legend: {
+                        position: 'top' as const,
+                      }
                     },
-                    suggestedMin: 0,
-                    suggestedMax: 100
-                  }
-                }
-              }}
-            />
-          </div>
-          <div className="mt-4 text-sm text-gray-600">
-            💡 <strong>추천:</strong> 가장 효율성이 높은 시간대에 어려운 단어를 집중적으로 학습하세요
-          </div>
+                    scales: {
+                      r: {
+                        angleLines: {
+                          display: false
+                        },
+                        suggestedMin: 0,
+                        suggestedMax: 100
+                      }
+                    }
+                  }}
+                />
+              </div>
+              <div className="mt-4 text-sm text-gray-600">
+                💡 <strong>추천:</strong> 가장 효율성이 높은 시간대에 어려운 단어를 집중적으로 학습하세요
+              </div>
+            </>
+          ) : (
+            <div className="h-64 flex items-center justify-center">
+              <div className="text-center">
+                <div className="text-4xl mb-2">📊</div>
+                <div className="text-gray-500">시간대별 학습 데이터가 없습니다</div>
+                <div className="text-sm text-gray-400 mt-1">
+                  충분한 학습 기록이 쌓이면 시간대별 효율성을 분석할 수 있습니다
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Weakness Areas */}

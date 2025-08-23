@@ -26,6 +26,7 @@ func InitDatabase() {
 		&models.UserWord{},
 		&models.Deck{},
 		&models.DeckWord{},
+		&models.UserDeck{},
 		&models.Synonym{},
 		&models.Antonym{},
 		&models.Derivative{},

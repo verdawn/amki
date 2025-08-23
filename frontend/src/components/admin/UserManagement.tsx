@@ -26,20 +26,7 @@ const UserManagement: React.FC = () => {
     () => userService.getAllUsers(token!)
   )
 
-  const rawUsers = data || []
-  
-  // Add mock statistics to users
-  const users: UserWithStats[] = rawUsers.map(user => ({
-    ...user,
-    stats: {
-      total_words: Math.floor(Math.random() * 500) + 50,
-      words_due: Math.floor(Math.random() * 50),
-      words_learned: Math.floor(Math.random() * 200) + 20,
-      average_maturity: Math.random() * 3 + 1,
-      study_streak: Math.floor(Math.random() * 30),
-      last_study_date: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000).toISOString(),
-    }
-  }))
+  const users: UserWithStats[] = data || []
   
   // Mock status counts - these should come from backend
   const statusCounts = {

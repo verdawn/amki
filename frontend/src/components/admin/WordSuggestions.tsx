@@ -101,7 +101,7 @@ const WordSuggestions: React.FC<WordSuggestionsProps> = ({
       word,
       reason: '자주 사용되는 중요한 단어',
       type: 'frequency' as const,
-      confidence: 0.8 + Math.random() * 0.2
+      confidence: 0 // No real confidence data available
     }))
   }
 
@@ -129,7 +129,7 @@ const WordSuggestions: React.FC<WordSuggestionsProps> = ({
         word,
         reason: `${level === 'beginner' ? '초급' : level === 'intermediate' ? '중급' : '고급'} 난이도 학습 단어`,
         type: 'difficulty' as const,
-        confidence: level === 'intermediate' ? 0.9 : 0.7
+        confidence: 0 // No real confidence data available
       }))
     )
 
@@ -168,7 +168,7 @@ const WordSuggestions: React.FC<WordSuggestionsProps> = ({
             word: suggested,
             reason: `'${prefix}' 접두사 패턴 (예: ${example})`,
             type: 'pattern',
-            confidence: 0.6
+            confidence: 0 // No real confidence data available
           })
         }
       }
@@ -182,7 +182,7 @@ const WordSuggestions: React.FC<WordSuggestionsProps> = ({
             word: suggested,
             reason: `'${suffix}' 접미사 패턴 (예: ${example})`,
             type: 'pattern',
-            confidence: 0.6
+            confidence: 0 // No real confidence data available
           })
         }
       }
@@ -212,7 +212,7 @@ const WordSuggestions: React.FC<WordSuggestionsProps> = ({
       word,
       reason: `'${currentWord}'와 관련된 단어`,
       type: 'similar' as const,
-      confidence: 0.75
+      confidence: 0 // No real confidence data available
     }))
   }
 
@@ -347,7 +347,7 @@ const WordSuggestions: React.FC<WordSuggestionsProps> = ({
                               <p className="text-xs text-gray-600 mt-1">{suggestion.reason}</p>
                               <div className="flex items-center justify-between mt-1">
                                 <span className="text-xs text-gray-500">
-                                  신뢰도: {Math.round(suggestion.confidence * 100)}%
+                                  신뢰도: {suggestion.confidence > 0 ? `${Math.round(suggestion.confidence * 100)}%` : '정보 없음'}
                                 </span>
                               </div>
                             </div>

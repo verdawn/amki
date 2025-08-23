@@ -91,28 +91,16 @@ const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ token }) =>
       improvement: Math.round(((analytics.overview.progress_rate / 100) * 100)),
       retention: Math.round(stats.retention_rate),
       efficiency: Math.round(stats.study_efficiency * 100),
-      streakDays: Math.floor(Math.random() * 30) + 1, // Mock data
-      averageSessionTime: Math.floor(Math.random() * 20) + 10 // Mock data
+      streakDays: 0, // No real data available
+      averageSessionTime: 0 // No real data available
     }
     setMetrics(metrics)
   }
 
   const generateMonthlyProgress = () => {
-    const months = []
-    const currentDate = new Date()
-    
-    for (let i = 5; i >= 0; i--) {
-      const month = new Date(currentDate.getFullYear(), currentDate.getMonth() - i, 1)
-      const monthName = month.toLocaleDateString('ko-KR', { month: 'short' })
-      
-      months.push({
-        month: monthName,
-        wordsLearned: Math.floor(Math.random() * 100) + 20,
-        accuracy: Math.floor(Math.random() * 30) + 60,
-        timeSpent: Math.floor(Math.random() * 10) + 5
-      })
-    }
-    
+    // No real monthly progress data available - set empty array
+    // In real app, this would come from actual study session history
+    const months: MonthlyProgress[] = []
     setMonthlyProgress(months)
   }
 
@@ -157,8 +145,8 @@ const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ token }) =>
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b border-gray-200 p-4 flex-shrink-0">
+      <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        {/* Header */}
         <div className="flex items-center justify-between">
           <h1 className="text-lg font-semibold text-black">성과 대시보드</h1>
           <button
@@ -168,9 +156,6 @@ const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ token }) =>
             새로고침
           </button>
         </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
         {/* Performance Score */}
         <div className="bg-gradient-to-r from-purple-600 to-blue-600 p-6 rounded-xl text-white">
           <div className="text-center">
@@ -207,14 +192,14 @@ const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ token }) =>
           <div className="bg-white p-4 rounded-lg border border-gray-200 text-center">
             <div className="text-2xl mb-2">🔥</div>
             <div className="text-2xl font-bold text-orange-600">
-              {metrics.streakDays}일
+              {metrics.streakDays > 0 ? `${metrics.streakDays}일` : '정보 없음'}
             </div>
             <div className="text-sm text-gray-600">연속 학습</div>
           </div>
           <div className="bg-white p-4 rounded-lg border border-gray-200 text-center">
             <div className="text-2xl mb-2">⏱️</div>
             <div className="text-2xl font-bold text-blue-600">
-              {metrics.averageSessionTime}분
+              {metrics.averageSessionTime > 0 ? `${metrics.averageSessionTime}분` : '정보 없음'}
             </div>
             <div className="text-sm text-gray-600">평균 학습시간</div>
           </div>
@@ -230,124 +215,148 @@ const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ token }) =>
         {/* Monthly Progress Chart */}
         <div className="bg-white p-4 rounded-lg border border-gray-200">
           <h3 className="text-sm font-medium text-black mb-4">월별 학습 진행률</h3>
-          <div className="h-64">
-            <Bar
-              data={{
-                labels: monthlyProgress.map(m => m.month),
-                datasets: [
-                  {
-                    label: '학습한 단어 수',
-                    data: monthlyProgress.map(m => m.wordsLearned),
-                    backgroundColor: 'rgba(59, 130, 246, 0.8)',
-                    borderColor: '#3b82f6',
-                    borderWidth: 1,
-                    yAxisID: 'y',
-                  },
-                  {
-                    label: '정확도 (%)',
-                    data: monthlyProgress.map(m => m.accuracy),
-                    backgroundColor: 'rgba(34, 197, 94, 0.8)',
-                    borderColor: '#22c55e',
-                    borderWidth: 1,
-                    yAxisID: 'y1',
-                  }
-                ]
-              }}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: {
-                  mode: 'index' as const,
-                  intersect: false,
-                },
-                scales: {
-                  y: {
-                    type: 'linear' as const,
-                    display: true,
-                    position: 'left' as const,
-                    title: {
-                      display: true,
-                      text: '학습한 단어 수'
+          {monthlyProgress.length > 0 ? (
+            <div className="h-64">
+              <Bar
+                data={{
+                  labels: monthlyProgress.map(m => m.month),
+                  datasets: [
+                    {
+                      label: '학습한 단어 수',
+                      data: monthlyProgress.map(m => m.wordsLearned),
+                      backgroundColor: 'rgba(59, 130, 246, 0.8)',
+                      borderColor: '#3b82f6',
+                      borderWidth: 1,
+                      yAxisID: 'y',
+                    },
+                    {
+                      label: '정확도 (%)',
+                      data: monthlyProgress.map(m => m.accuracy),
+                      backgroundColor: 'rgba(34, 197, 94, 0.8)',
+                      borderColor: '#22c55e',
+                      borderWidth: 1,
+                      yAxisID: 'y1',
                     }
+                  ]
+                }}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  interaction: {
+                    mode: 'index' as const,
+                    intersect: false,
                   },
-                  y1: {
-                    type: 'linear' as const,
-                    display: true,
-                    position: 'right' as const,
-                    title: {
+                  scales: {
+                    y: {
+                      type: 'linear' as const,
                       display: true,
-                      text: '정확도 (%)'
+                      position: 'left' as const,
+                      title: {
+                        display: true,
+                        text: '학습한 단어 수'
+                      }
                     },
-                    grid: {
-                      drawOnChartArea: false,
+                    y1: {
+                      type: 'linear' as const,
+                      display: true,
+                      position: 'right' as const,
+                      title: {
+                        display: true,
+                        text: '정확도 (%)'
+                      },
+                      grid: {
+                        drawOnChartArea: false,
+                      },
+                      max: 100
                     },
-                    max: 100
                   },
-                },
-              }}
-            />
-          </div>
+                }}
+              />
+            </div>
+          ) : (
+            <div className="h-64 flex items-center justify-center">
+              <div className="text-center">
+                <div className="text-4xl mb-2">📈</div>
+                <div className="text-gray-500">월별 학습 데이터가 없습니다</div>
+                <div className="text-sm text-gray-400 mt-1">
+                  학습을 계속하시면 월별 진행률을 확인할 수 있습니다
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Learning Velocity */}
         <div className="bg-white p-4 rounded-lg border border-gray-200">
           <h3 className="text-sm font-medium text-black mb-4">학습 속도 추이</h3>
-          <div className="h-64">
-            <Line
-              data={{
-                labels: monthlyProgress.map(m => m.month),
-                datasets: [
-                  {
-                    label: '학습 시간 (시간)',
-                    data: monthlyProgress.map(m => m.timeSpent),
-                    borderColor: '#8b5cf6',
-                    backgroundColor: 'rgba(139, 92, 246, 0.1)',
-                    tension: 0.4,
-                    yAxisID: 'y',
-                  },
-                  {
-                    label: '시간당 단어 수',
-                    data: monthlyProgress.map(m => Math.round(m.wordsLearned / m.timeSpent)),
-                    borderColor: '#f59e0b',
-                    backgroundColor: 'rgba(245, 158, 11, 0.1)',
-                    tension: 0.4,
-                    yAxisID: 'y1',
-                  }
-                ]
-              }}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: {
-                  mode: 'index' as const,
-                  intersect: false,
-                },
-                scales: {
-                  y: {
-                    type: 'linear' as const,
-                    display: true,
-                    position: 'left' as const,
-                    title: {
-                      display: true,
-                      text: '학습 시간 (시간)'
+          {monthlyProgress.length > 0 ? (
+            <div className="h-64">
+              <Line
+                data={{
+                  labels: monthlyProgress.map(m => m.month),
+                  datasets: [
+                    {
+                      label: '학습 시간 (시간)',
+                      data: monthlyProgress.map(m => m.timeSpent),
+                      borderColor: '#8b5cf6',
+                      backgroundColor: 'rgba(139, 92, 246, 0.1)',
+                      tension: 0.4,
+                      yAxisID: 'y',
+                    },
+                    {
+                      label: '시간당 단어 수',
+                      data: monthlyProgress.map(m => Math.round(m.wordsLearned / m.timeSpent)),
+                      borderColor: '#f59e0b',
+                      backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                      tension: 0.4,
+                      yAxisID: 'y1',
                     }
+                  ]
+                }}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  interaction: {
+                    mode: 'index' as const,
+                    intersect: false,
                   },
-                  y1: {
-                    type: 'linear' as const,
-                    display: true,
-                    position: 'right' as const,
-                    title: {
+                  scales: {
+                    y: {
+                      type: 'linear' as const,
                       display: true,
-                      text: '시간당 단어 수'
+                      position: 'left' as const,
+                      title: {
+                        display: true,
+                        text: '학습 시간 (시간)'
+                      }
                     },
-                    grid: {
-                      drawOnChartArea: false,
+                    y1: {
+                      type: 'linear' as const,
+                      display: true,
+                      position: 'right' as const,
+                      title: {
+                        display: true,
+                        text: '시간당 단어 수'
+                      },
+                      grid: {
+                        drawOnChartArea: false,
+                      },
                     },
                   },
-                },
-              }}
-            />
-          </div>
+                }}
+              />
+            </div>
+          ) : (
+            <div className="h-64 flex items-center justify-center">
+              <div className="text-center">
+                <div className="text-4xl mb-2">⚡</div>
+                <div className="text-gray-500">학습 속도 데이터가 없습니다</div>
+                <div className="text-sm text-gray-400 mt-1">
+                  학습 기록이 쌓이면 속도 추이를 확인할 수 있습니다
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Performance Badges */}

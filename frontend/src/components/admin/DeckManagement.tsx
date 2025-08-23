@@ -48,19 +48,19 @@ const DeckManagement: React.FC = () => {
     () => deckService.getAllDecks(token!)
   )
   
-  // Convert decks to DeckWithStats with mock data
+  // Use decks with stats from API (backend now provides real statistics)
   const decksWithStats: DeckWithStats[] = useMemo(() => {
     if (!deckData?.decks) return []
     return deckData.decks.map(deck => ({
       ...deck,
       stats: {
-        word_count: deck.deck_words?.length || 0,
-        studied_words: Math.floor(Math.random() * (deck.deck_words?.length || 50)),
-        completion_rate: Math.floor(Math.random() * 100),
-        average_familiarity: Math.random() * 5,
-        last_studied: Math.random() > 0.3 ? new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toISOString() : undefined,
+        word_count: deck.stats?.total_words || deck.deck_words?.length || 0,
+        studied_words: deck.stats?.studied_words || 0,
+        completion_rate: deck.stats?.completion_rate || 0,
+        average_familiarity: deck.stats?.average_familiarity || 0,
+        last_studied: deck.stats?.last_studied,
         created_words: deck.deck_words?.length || 0,
-        pending_words: Math.floor(Math.random() * 5),
+        pending_words: 0, // This would need additional logic to calculate
       } as DeckStats
     }))
   }, [deckData?.decks])

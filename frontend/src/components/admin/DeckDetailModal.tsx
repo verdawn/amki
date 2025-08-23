@@ -27,18 +27,19 @@ const DeckDetailModal: React.FC<DeckDetailModalProps> = ({
   const loadDeckDetails = async () => {
     setLoading(true)
     try {
-      // Mock enhanced deck details - could fetch from API
+      // Use existing deck data - real stats are now provided by the API
       const enhancedDeck: DeckWithStats = {
         ...deck,
         stats: {
           ...deck.stats,
-          // Add more detailed stats
-          weekly_progress: Math.floor(Math.random() * 50),
-          monthly_progress: Math.floor(Math.random() * 200),
+          // Calculate additional stats from existing data
+          weekly_progress: Math.min(deck.stats.studied_words || 0, 50),
+          monthly_progress: deck.stats.studied_words || 0,
           difficulty_distribution: {
-            easy: Math.floor(Math.random() * 30),
-            medium: Math.floor(Math.random() * 40),
-            hard: Math.floor(Math.random() * 20),
+            // Estimate distribution based on average familiarity
+            easy: Math.floor((deck.stats.average_familiarity || 0) > 3 ? (deck.stats.word_count || 0) * 0.3 : (deck.stats.word_count || 0) * 0.1),
+            medium: Math.floor((deck.stats.word_count || 0) * 0.5),
+            hard: Math.floor((deck.stats.average_familiarity || 0) < 2 ? (deck.stats.word_count || 0) * 0.4 : (deck.stats.word_count || 0) * 0.2),
           },
         }
       }

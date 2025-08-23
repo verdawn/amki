@@ -88,25 +88,9 @@ const LearningDashboard: React.FC<LearningDashboardProps> = ({ token }) => {
   }
 
   const generateWeeklyProgressData = () => {
-    const weeks = []
-    const today = new Date()
-    
-    for (let i = 6; i >= 0; i--) {
-      const date = new Date(today)
-      date.setDate(date.getDate() - i * 7)
-      
-      // Mock data - in real app, this would come from study sessions
-      const studied = Math.floor(Math.random() * 50) + 10
-      const correct = Math.floor(studied * (0.6 + Math.random() * 0.3))
-      
-      weeks.push({
-        date: `${date.getMonth() + 1}/${date.getDate()}`,
-        studied,
-        correct,
-        accuracy: Math.round((correct / studied) * 100)
-      })
-    }
-    
+    // No real weekly progress data available - set empty array
+    // In real app, this would come from actual study session data
+    const weeks: WeeklyProgress[] = []
     setWeeklyProgress(weeks)
   }
 
@@ -138,9 +122,9 @@ const LearningDashboard: React.FC<LearningDashboardProps> = ({ token }) => {
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b border-gray-200 p-4 flex-shrink-0">
-        <div className="flex items-center justify-between">
+      <div className="flex-1 overflow-y-auto p-4">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-6">
           <h1 className="text-lg font-semibold text-black">학습 분석 대시보드</h1>
           <button
             onClick={fetchAnalytics}
@@ -149,9 +133,7 @@ const LearningDashboard: React.FC<LearningDashboardProps> = ({ token }) => {
             새로고침
           </button>
         </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-4">
+        
         {/* Overview Cards */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
           <div className="bg-white p-4 rounded-lg border border-gray-200">
@@ -254,43 +236,55 @@ const LearningDashboard: React.FC<LearningDashboardProps> = ({ token }) => {
         {/* Weekly Progress Chart */}
         <div className="bg-white p-4 rounded-lg border border-gray-200 mb-6">
           <h3 className="text-sm font-medium text-black mb-4">주간 학습 진도</h3>
-          <div className="h-64">
-            <Line
-              data={{
-                labels: weeklyProgress.map(w => w.date),
-                datasets: [
-                  {
-                    label: '학습한 단어 수',
-                    data: weeklyProgress.map(w => w.studied),
-                    borderColor: '#3b82f6',
-                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
-                    tension: 0.4,
+          {weeklyProgress.length > 0 ? (
+            <div className="h-64">
+              <Line
+                data={{
+                  labels: weeklyProgress.map(w => w.date),
+                  datasets: [
+                    {
+                      label: '학습한 단어 수',
+                      data: weeklyProgress.map(w => w.studied),
+                      borderColor: '#3b82f6',
+                      backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                      tension: 0.4,
+                    },
+                    {
+                      label: '정답 단어 수',
+                      data: weeklyProgress.map(w => w.correct),
+                      borderColor: '#22c55e',
+                      backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                      tension: 0.4,
+                    }
+                  ]
+                }}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  plugins: {
+                    legend: {
+                      position: 'top' as const,
+                    },
                   },
-                  {
-                    label: '정답 단어 수',
-                    data: weeklyProgress.map(w => w.correct),
-                    borderColor: '#22c55e',
-                    backgroundColor: 'rgba(34, 197, 94, 0.1)',
-                    tension: 0.4,
+                  scales: {
+                    y: {
+                      beginAtZero: true
+                    }
                   }
-                ]
-              }}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                  legend: {
-                    position: 'top' as const,
-                  },
-                },
-                scales: {
-                  y: {
-                    beginAtZero: true
-                  }
-                }
-              }}
-            />
-          </div>
+                }}
+              />
+            </div>
+          ) : (
+            <div className="h-64 flex items-center justify-center">
+              <div className="text-center">
+                <div className="text-4xl mb-2">📈</div>
+                <div className="text-gray-500">주간 학습 데이터가 없습니다</div>
+                <div className="text-sm text-gray-400 mt-1">
+                  학습을 시작하면 주간 진도를 확인할 수 있습니다
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Category Performance Chart */}

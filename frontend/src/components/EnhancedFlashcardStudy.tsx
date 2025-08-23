@@ -707,7 +707,7 @@ const EnhancedFlashcardStudy: React.FC<EnhancedFlashcardStudyProps> = ({ token, 
                   </div>
 
                   {/* Additional Info */}
-                  {(currentWord.etymology || currentWord.synonyms?.length > 0 || currentWord.antonyms?.length > 0) && (
+                  {(currentWord.etymology || (currentWord.synonyms && currentWord.synonyms.length > 0) || (currentWord.antonyms && currentWord.antonyms.length > 0)) && (
                     <div className="border-t border-gray-200 pt-6 space-y-4">
                       {currentWord.etymology && (
                         <div>
@@ -716,7 +716,7 @@ const EnhancedFlashcardStudy: React.FC<EnhancedFlashcardStudyProps> = ({ token, 
                         </div>
                       )}
                       
-                      {currentWord.synonyms?.length > 0 && (
+                      {currentWord.synonyms && currentWord.synonyms.length > 0 && (
                         <div>
                           <h4 className="font-semibold text-gray-700 mb-1">유의어</h4>
                           <div className="flex flex-wrap gap-2">
@@ -729,7 +729,7 @@ const EnhancedFlashcardStudy: React.FC<EnhancedFlashcardStudyProps> = ({ token, 
                         </div>
                       )}
                       
-                      {currentWord.antonyms?.length > 0 && (
+                      {currentWord.antonyms && currentWord.antonyms.length > 0 && (
                         <div>
                           <h4 className="font-semibold text-gray-700 mb-1">반의어</h4>
                           <div className="flex flex-wrap gap-2">

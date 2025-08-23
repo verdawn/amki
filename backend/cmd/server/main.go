@@ -81,6 +81,11 @@ func main() {
 		api.DELETE("/decks/:id/words/:word_id", controllers.RemoveWordFromDeck)
 		api.DELETE("/decks/:id", controllers.DeleteDeck)
 		
+		// Public decks
+		api.GET("/public-decks", controllers.GetPublicDecks)
+		api.POST("/public-decks/:id/add", controllers.AddPublicDeckToUser)
+		api.DELETE("/public-decks/:id/remove", controllers.RemovePublicDeckFromUser)
+		
 		// Study routes (legacy)
 		api.GET("/study/due", controllers.GetDueWords)
 		api.GET("/study/stats", controllers.GetStudyStats)

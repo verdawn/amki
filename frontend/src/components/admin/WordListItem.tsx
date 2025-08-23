@@ -90,18 +90,14 @@ const WordListItem: React.FC<WordListItemProps> = ({
     return posMap[englishType.toLowerCase()] || englishType
   }
 
-  // Mock monitoring data - in real app, this would come from the API
-  const getMonitoringData = () => {
-    return {
-      totalUsers: Math.floor(Math.random() * 500) + 10,
-      studyCount: Math.floor(Math.random() * 1000) + 50,
-      successRate: Math.floor(Math.random() * 40) + 60, // 60-100%
-      avgDifficulty: (Math.random() * 2 + 2).toFixed(1), // 2.0-4.0
-      lastStudied: Math.floor(Math.random() * 30), // days ago
-    }
+  // No real monitoring data available
+  const monitoringData = {
+    totalUsers: 0,
+    studyCount: 0,
+    successRate: 0,
+    avgDifficulty: '0.0',
+    lastStudied: 0,
   }
-
-  const monitoringData = getMonitoringData()
   const primaryWordType = getPrimaryWordType()
   const wordTypeDisplay = primaryWordType ? getKoreanPOS(primaryWordType) : null
   
@@ -181,32 +177,32 @@ const WordListItem: React.FC<WordListItemProps> = ({
                   <svg className="w-3 h-3 mr-1 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                   </svg>
-                  <span className="font-medium">{monitoringData.totalUsers}</span>
-                  <span className="ml-1 text-gray-500">명 학습</span>
+                  <span className="font-medium">{monitoringData.totalUsers > 0 ? monitoringData.totalUsers : '정보 없음'}</span>
+                  {monitoringData.totalUsers > 0 && <span className="ml-1 text-gray-500">명 학습</span>}
                 </div>
                 
                 <div className="flex items-center text-xs text-gray-600">
                   <svg className="w-3 h-3 mr-1 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
-                  <span className="font-medium">{monitoringData.successRate}%</span>
-                  <span className="ml-1 text-gray-500">성공률</span>
+                  <span className="font-medium">{monitoringData.successRate > 0 ? `${monitoringData.successRate}%` : '정보 없음'}</span>
+                  {monitoringData.successRate > 0 && <span className="ml-1 text-gray-500">성공률</span>}
                 </div>
                 
                 <div className="flex items-center text-xs text-gray-600">
                   <svg className="w-3 h-3 mr-1 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
                   </svg>
-                  <span className="font-medium">{monitoringData.avgDifficulty}</span>
-                  <span className="ml-1 text-gray-500">난이도</span>
+                  <span className="font-medium">{monitoringData.avgDifficulty !== '0.0' ? monitoringData.avgDifficulty : '정보 없음'}</span>
+                  {monitoringData.avgDifficulty !== '0.0' && <span className="ml-1 text-gray-500">난이도</span>}
                 </div>
                 
                 <div className="flex items-center text-xs text-gray-600">
                   <svg className="w-3 h-3 mr-1 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
-                  <span className="font-medium">{monitoringData.lastStudied}일 전</span>
-                  <span className="ml-1 text-gray-500">마지막</span>
+                  <span className="font-medium">{monitoringData.lastStudied > 0 ? `${monitoringData.lastStudied}일 전` : '정보 없음'}</span>
+                  {monitoringData.lastStudied > 0 && <span className="ml-1 text-gray-500">마지막</span>}
                 </div>
               </div>
               
@@ -230,7 +226,7 @@ const WordListItem: React.FC<WordListItemProps> = ({
                   <svg className="w-3 h-3 mr-1 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
                   </svg>
-                  {monitoringData.studyCount}회 학습
+                  {monitoringData.studyCount > 0 ? `${monitoringData.studyCount}회 학습` : '학습 기록 없음'}
                 </span>
                 {hasExtendedInfo && (
                   <>

@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import WordManager from './WordManager'
-import FlashcardStudy from './FlashcardStudy'
 import EnhancedFlashcardStudy from './EnhancedFlashcardStudy'
-import CategoryLearning from './CategoryLearning'
 import LearningDashboard from './LearningDashboard'
 import WeaknessAnalysis from './WeaknessAnalysis'
 import PerformanceDashboard from './PerformanceDashboard'
@@ -23,12 +21,14 @@ interface DashboardProps {
   onUserUpdate?: (user: User) => void
 }
 
-type ActiveTab = 'welcome' | 'words' | 'decks' | 'study' | 'profile'
-type StudyMode = 'menu' | 'flashcards' | 'enhanced' | 'category' | 'analytics' | 'weakness' | 'performance'
+type ActiveTab = 'welcome' | 'words' | 'decks' | 'study' | 'diagnosis' | 'profile'
+type StudyMode = 'enhanced'
+type DiagnosisMode = 'menu' | 'analytics' | 'weakness' | 'performance'
 
 const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpdate }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('welcome')
-  const [studyMode, setStudyMode] = useState<StudyMode>('menu')
+  const [studyMode, setStudyMode] = useState<StudyMode>('enhanced')
+  const [diagnosisMode, setDiagnosisMode] = useState<DiagnosisMode>('menu')
 
   // Show welcome page on first load
   if (activeTab === 'welcome') {
@@ -79,64 +79,28 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
         {activeTab === 'words' && <WordManager token={token} />}
         {activeTab === 'decks' && <DeckManager token={token} />}
         {activeTab === 'study' && (
+          <EnhancedFlashcardStudy 
+            token={token} 
+            onBack={() => setActiveTab('welcome')}
+          />
+        )}
+        {activeTab === 'diagnosis' && (
           <>
-            {studyMode === 'menu' && (
+            {diagnosisMode === 'menu' && (
               <div className="h-full flex flex-col bg-gray-50">
                 {/* Header */}
                 <div className="bg-white border-b border-gray-200 p-4 flex-shrink-0">
-                  <h1 className="text-lg font-semibold text-black">학습 모드 선택</h1>
-                  <p className="text-sm text-gray-600 mt-1">원하는 학습 방식을 선택하세요</p>
+                  <h1 className="text-lg font-semibold text-black">학습 진단</h1>
+                  <p className="text-sm text-gray-600 mt-1">학습 상태를 분석하고 개선 방향을 확인하세요</p>
                 </div>
 
-                {/* Study Options */}
+                {/* Diagnosis Options */}
                 <div className="flex-1 overflow-y-auto p-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-w-6xl mx-auto">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl mx-auto">
                     
-                    {/* Enhanced Flashcard Study */}
-                    <div
-                      onClick={() => setStudyMode('enhanced')}
-                      className="bg-gradient-to-br from-blue-50 to-indigo-50 p-6 rounded-lg border border-blue-200 cursor-pointer hover:border-blue-300 hover:shadow-md transition-all"
-                    >
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="text-3xl">🚀</div>
-                        <div className="text-xs bg-blue-500 text-white px-2 py-1 rounded-full">NEW</div>
-                      </div>
-                      <h3 className="text-lg font-semibold text-black mb-2">Enhanced 복습</h3>
-                      <p className="text-sm text-gray-600 mb-4">
-                        SM-2 알고리즘 기반의 과학적 스페이스드 리피티션으로 효율적인 학습을 제공합니다.
-                      </p>
-                      <div className="text-xs text-blue-600 font-medium">시작하기 →</div>
-                    </div>
-
-                    {/* Legacy Flashcard Study */}
-                    <div
-                      onClick={() => setStudyMode('flashcards')}
-                      className="bg-white p-6 rounded-lg border border-gray-200 cursor-pointer hover:border-blue-300 hover:shadow-md transition-all"
-                    >
-                      <div className="text-3xl mb-3">🎯</div>
-                      <h3 className="text-lg font-semibold text-black mb-2">기본 복습</h3>
-                      <p className="text-sm text-gray-600 mb-4">
-                        기존 방식의 복습 학습으로 익숙한 인터페이스를 제공합니다.
-                      </p>
-                      <div className="text-xs text-blue-600 font-medium">시작하기 →</div>
-                    </div>
-
-                    {/* Category Learning */}
-                    <div
-                      onClick={() => setStudyMode('category')}
-                      className="bg-white p-6 rounded-lg border border-gray-200 cursor-pointer hover:border-blue-300 hover:shadow-md transition-all"
-                    >
-                      <div className="text-3xl mb-3">📚</div>
-                      <h3 className="text-lg font-semibold text-black mb-2">카테고리별 학습</h3>
-                      <p className="text-sm text-gray-600 mb-4">
-                        특정 카테고리에 집중해서 단어를 체계적으로 학습합니다.
-                      </p>
-                      <div className="text-xs text-blue-600 font-medium">시작하기 →</div>
-                    </div>
-
                     {/* Learning Analytics */}
                     <div
-                      onClick={() => setStudyMode('analytics')}
+                      onClick={() => setDiagnosisMode('analytics')}
                       className="bg-white p-6 rounded-lg border border-gray-200 cursor-pointer hover:border-blue-300 hover:shadow-md transition-all"
                     >
                       <div className="text-3xl mb-3">📊</div>
@@ -149,7 +113,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
 
                     {/* Weakness Analysis */}
                     <div
-                      onClick={() => setStudyMode('weakness')}
+                      onClick={() => setDiagnosisMode('weakness')}
                       className="bg-gradient-to-br from-red-50 to-orange-50 p-6 rounded-lg border border-red-200 cursor-pointer hover:border-red-300 hover:shadow-md transition-all"
                     >
                       <div className="flex items-center justify-between mb-3">
@@ -165,7 +129,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
 
                     {/* Performance Dashboard */}
                     <div
-                      onClick={() => setStudyMode('performance')}
+                      onClick={() => setDiagnosisMode('performance')}
                       className="bg-gradient-to-br from-purple-50 to-pink-50 p-6 rounded-lg border border-purple-200 cursor-pointer hover:border-purple-300 hover:shadow-md transition-all"
                     >
                       <div className="flex items-center justify-between mb-3">
@@ -204,43 +168,61 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
               </div>
             )}
             
-            {studyMode === 'enhanced' && (
-              <EnhancedFlashcardStudy 
-                token={token} 
-                onBack={() => setStudyMode('menu')}
-              />
+            {diagnosisMode === 'analytics' && (
+              <div className="h-full flex flex-col">
+                <div className="bg-white border-b border-gray-200 p-4 flex-shrink-0">
+                  <button
+                    onClick={() => setDiagnosisMode('menu')}
+                    className="flex items-center space-x-2 text-gray-600 hover:text-gray-800 transition-colors"
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
+                    </svg>
+                    <span>돌아가기</span>
+                  </button>
+                </div>
+                <div className="flex-1 overflow-hidden">
+                  <LearningDashboard token={token} />
+                </div>
+              </div>
             )}
             
-            {studyMode === 'flashcards' && (
-              <FlashcardStudy 
-                token={token} 
-                onBack={() => setStudyMode('menu')} 
-              />
+            {diagnosisMode === 'weakness' && (
+              <div className="h-full flex flex-col">
+                <div className="bg-white border-b border-gray-200 p-4 flex-shrink-0">
+                  <button
+                    onClick={() => setDiagnosisMode('menu')}
+                    className="flex items-center space-x-2 text-gray-600 hover:text-gray-800 transition-colors"
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
+                    </svg>
+                    <span>돌아가기</span>
+                  </button>
+                </div>
+                <div className="flex-1 overflow-hidden">
+                  <WeaknessAnalysis token={token} />
+                </div>
+              </div>
             )}
             
-            {studyMode === 'category' && (
-              <CategoryLearning 
-                token={token} 
-                onBack={() => setStudyMode('menu')}
-              />
-            )}
-            
-            {studyMode === 'analytics' && (
-              <LearningDashboard 
-                token={token} 
-              />
-            )}
-            
-            {studyMode === 'weakness' && (
-              <WeaknessAnalysis 
-                token={token}
-              />
-            )}
-            
-            {studyMode === 'performance' && (
-              <PerformanceDashboard 
-                token={token}
-              />
+            {diagnosisMode === 'performance' && (
+              <div className="h-full flex flex-col">
+                <div className="bg-white border-b border-gray-200 p-4 flex-shrink-0">
+                  <button
+                    onClick={() => setDiagnosisMode('menu')}
+                    className="flex items-center space-x-2 text-gray-600 hover:text-gray-800 transition-colors"
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
+                    </svg>
+                    <span>돌아가기</span>
+                  </button>
+                </div>
+                <div className="flex-1 overflow-hidden">
+                  <PerformanceDashboard token={token} />
+                </div>
+              </div>
             )}
           </>
         )}
@@ -257,10 +239,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
       <nav className="border-t border-gray-200 bg-white flex-shrink-0">
         <div className="flex">
           <button
-            onClick={() => {
-              setActiveTab('study')
-              setStudyMode('menu')
-            }}
+            onClick={() => setActiveTab('study')}
             className={`flex-1 py-3 px-1 text-center border-t-2 ${
               activeTab === 'study'
                 ? 'border-black text-black'
@@ -291,6 +270,20 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
           >
             <div className="text-xs">📚</div>
             <div className="text-xs font-medium mt-1">덱</div>
+          </button>
+          <button
+            onClick={() => {
+              setActiveTab('diagnosis')
+              setDiagnosisMode('menu')
+            }}
+            className={`flex-1 py-3 px-1 text-center border-t-2 ${
+              activeTab === 'diagnosis'
+                ? 'border-black text-black'
+                : 'border-transparent text-gray-500'
+            }`}
+          >
+            <div className="text-xs">📊</div>
+            <div className="text-xs font-medium mt-1">진단</div>
           </button>
           <button
             onClick={() => setActiveTab('profile')}

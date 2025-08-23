@@ -148,7 +148,7 @@ func GetAdminProfile(c *gin.Context) {
 	})
 }
 
-// GetAllUsers returns all regular users for admin management
+// GetAllUsers returns all regular users for admin management with stats
 func GetAllUsers(c *gin.Context) {
 	var users []models.User
 	if err := database.DB.Select("id, username, email, created_at, updated_at").Find(&users).Error; err != nil {
@@ -156,7 +156,54 @@ func GetAllUsers(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, users)
+	// Add statistics for each user
+	var usersWithStats []gin.H
+	for _, user := range users {
+		var stats struct {
+			TotalWords    int64 `json:"total_words"`
+			WordsDue      int64 `json:"words_due"`
+			WordsLearned  int64 `json:"words_learned"`
+			StudyStreak   int64 `json:"study_streak"`
+		}
+
+		// Get user statistics
+		database.DB.Model(&models.UserWord{}).Where("user_id = ?", user.ID).Count(&stats.TotalWords)
+		database.DB.Model(&models.UserWord{}).Where("user_id = ? AND next_review < ?", user.ID, time.Now()).Count(&stats.WordsDue)
+		database.DB.Model(&models.UserWord{}).Where("user_id = ? AND review_count > 0", user.ID).Count(&stats.WordsLearned)
+		
+		// Calculate study streak (simplified - count recent study sessions)
+		var recentStudies int64
+		thirtyDaysAgo := time.Now().AddDate(0, 0, -30)
+		database.DB.Model(&models.UserWord{}).Where("user_id = ? AND last_reviewed > ?", user.ID, thirtyDaysAgo).Count(&recentStudies)
+		stats.StudyStreak = recentStudies / 7 // Approximate weekly streak
+		
+		// Get average maturity for this user
+		var avgMaturity float64
+		database.DB.Model(&models.UserWord{}).Where("user_id = ?", user.ID).Select("AVG(familiarity)").Scan(&avgMaturity)
+		
+		// Get last study date
+		var lastStudyDate *time.Time
+		database.DB.Model(&models.UserWord{}).Where("user_id = ? AND last_reviewed IS NOT NULL", user.ID).Order("last_reviewed DESC").Limit(1).Pluck("last_reviewed", &lastStudyDate)
+		
+		userWithStats := gin.H{
+			"id":         user.ID,
+			"username":   user.Username,
+			"email":      user.Email,
+			"created_at": user.CreatedAt,
+			"updated_at": user.UpdatedAt,
+			"stats": gin.H{
+				"total_words":      stats.TotalWords,
+				"words_due":        stats.WordsDue,
+				"words_learned":    stats.WordsLearned,
+				"average_maturity": avgMaturity,
+				"study_streak":     stats.StudyStreak,
+				"last_study_date":  lastStudyDate,
+			},
+		}
+		usersWithStats = append(usersWithStats, userWithStats)
+	}
+
+	c.JSON(http.StatusOK, usersWithStats)
 }
 
 // GetUserDetails returns detailed info about a specific user
@@ -747,14 +794,67 @@ func GetAllDecks(c *gin.Context) {
 	query.Count(&total)
 
 	var decks []models.Deck
-	if err := query.Preload("User").Preload("DeckWords").
+	if err := query.Preload("User").Preload("DeckWords.Word").
 		Offset(offset).Limit(limit).Find(&decks).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch decks"})
 		return
 	}
 
+	// Add statistics for each deck
+	var decksWithStats []gin.H
+	for _, deck := range decks {
+		// Get deck statistics
+		var studiedWords int64
+		var avgFamiliarity float64
+		
+		// Count how many users have studied words from this deck
+		database.DB.Model(&models.UserWord{}).
+			Joins("JOIN deck_words ON deck_words.word_id = user_words.word_id").
+			Where("deck_words.deck_id = ? AND user_words.review_count > 0", deck.ID).
+			Count(&studiedWords)
+			
+		// Get average familiarity for this deck
+		database.DB.Model(&models.UserWord{}).
+			Joins("JOIN deck_words ON deck_words.word_id = user_words.word_id").
+			Where("deck_words.deck_id = ?", deck.ID).
+			Select("AVG(familiarity)").Scan(&avgFamiliarity)
+			
+		// Get last study date for this deck
+		var lastStudied *time.Time
+		database.DB.Model(&models.UserWord{}).
+			Joins("JOIN deck_words ON deck_words.word_id = user_words.word_id").
+			Where("deck_words.deck_id = ? AND user_words.last_reviewed IS NOT NULL", deck.ID).
+			Order("user_words.last_reviewed DESC").
+			Limit(1).Pluck("user_words.last_reviewed", &lastStudied)
+		
+		totalWords := len(deck.DeckWords)
+		completionRate := float64(0)
+		if totalWords > 0 {
+			completionRate = (float64(studiedWords) / float64(totalWords)) * 100
+		}
+
+		deckWithStats := gin.H{
+			"id":          deck.ID,
+			"name":        deck.Name,
+			"description": deck.Description,
+			"is_public":   deck.IsPublic,
+			"created_at":  deck.CreatedAt,
+			"updated_at":  deck.UpdatedAt,
+			"user":        deck.User,
+			"deck_words":  deck.DeckWords,
+			"stats": gin.H{
+				"total_words":         totalWords,
+				"studied_words":       studiedWords,
+				"completion_rate":     int(completionRate),
+				"average_familiarity": avgFamiliarity,
+				"last_studied":        lastStudied,
+			},
+		}
+		decksWithStats = append(decksWithStats, deckWithStats)
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"decks": decks,
+		"decks": decksWithStats,
 		"total": total,
 		"page":  page,
 		"limit": limit,
