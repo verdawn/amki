@@ -1,5 +1,5 @@
 // Base API configuration and utilities
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://192.168.0.202:8081'
+const API_BASE_URL = import.meta.env.VITE_API_URL || ''
 
 export interface RequestOptions extends RequestInit {
   token?: string

@@ -26,7 +26,7 @@ function App() {
 
   const fetchProfile = async (authToken: string) => {
     try {
-      const response = await fetch('http://192.168.0.202:8081/api/profile', {
+      const response = await fetch('/api/profile', {
         headers: {
           'Authorization': `Bearer ${authToken}`
         }

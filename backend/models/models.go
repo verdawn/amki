@@ -17,6 +17,7 @@ type User struct {
 	// Relations
 	UserWords []UserWord `json:"user_words"`
 	Decks     []Deck     `json:"decks"`
+	UserDecks []UserDeck `json:"user_decks"` // Public decks added to user's collection
 }
 
 // Word represents an English word with definitions
@@ -80,6 +81,19 @@ type Deck struct {
 	// Relations
 	User      User       `json:"user"`
 	DeckWords []DeckWord `json:"deck_words"`
+	UserDecks []UserDeck `json:"user_decks"` // Users who added this deck to their collection
+}
+
+// UserDeck represents users adding public decks to their personal collection
+type UserDeck struct {
+	ID       uint      `json:"id" gorm:"primaryKey"`
+	UserID   uint      `json:"user_id" gorm:"not null"`
+	DeckID   uint      `json:"deck_id" gorm:"not null"`
+	AddedAt  time.Time `json:"added_at"`
+	
+	// Relations
+	User User `json:"user"`
+	Deck Deck `json:"deck"`
 }
 
 // DeckWord represents the relationship between decks and words
