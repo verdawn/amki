@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { apiClient } from '../services/api'
 
 interface AdminLoginProps {
   onLogin: (token: string, admin: any) => void
@@ -16,24 +17,11 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
     setError('')
 
     try {
-      const response = await fetch('http://192.168.0.202:8081/admin/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ username, password }),
-      })
-
-      const data = await response.json()
-
-      if (response.ok) {
-        localStorage.setItem('adminToken', data.token)
-        onLogin(data.token, data.admin)
-      } else {
-        setError(data.error || 'Login failed')
-      }
-    } catch (error) {
-      setError('Network error')
+      const data = await apiClient.post<{token: string, admin: any}>('/admin/auth/login', { username, password })
+      localStorage.setItem('adminToken', data.token)
+      onLogin(data.token, data.admin)
+    } catch (error: any) {
+      setError(error.message || 'Network error')
     } finally {
       setLoading(false)
     }

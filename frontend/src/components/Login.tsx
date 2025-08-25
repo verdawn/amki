@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { apiClient } from '../services/api'
 
 interface User {
   id: number
@@ -29,23 +30,10 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
         ? { username, password }
         : { username, email, password }
 
-      const response = await fetch(`http://192.168.0.202:8081/auth/${endpoint}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(body)
-      })
-
-      const data = await response.json()
-
-      if (response.ok) {
-        onLogin(data.token, data.user)
-      } else {
-        setError(data.error || 'An error occurred')
-      }
-    } catch (error) {
-      setError('Network error. Please try again.')
+      const data = await apiClient.post<{token: string, user: any}>(`/auth/${endpoint}`, body)
+      onLogin(data.token, data.user)
+    } catch (error: any) {
+      setError(error.message || 'Network error. Please try again.')
     } finally {
       setLoading(false)
     }

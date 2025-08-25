@@ -63,7 +63,7 @@ const WordExportModal: React.FC<WordExportModalProps> = ({
         params.append('end_date', exportOptions.dateRange.end)
       }
 
-      const response = await fetch(`http://192.168.0.202:8081/admin/api/words/count?${params}`, {
+      const response = await fetch(`/admin/api/words/count?${params}`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -107,7 +107,7 @@ const WordExportModal: React.FC<WordExportModalProps> = ({
         params.append('end_date', exportOptions.dateRange.end)
       }
 
-      const response = await fetch(`http://192.168.0.202:8081/admin/api/words/export?${params}`, {
+      const response = await fetch(`/admin/api/words/export?${params}`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }

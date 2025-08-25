@@ -113,7 +113,7 @@ const WordImportModal: React.FC<WordImportModalProps> = ({
         derivatives: word.derivatives ? word.derivatives.map(d => `${d.word} (${d.type})`).join(', ') : ''
       }))
 
-      const response = await fetch('http://192.168.0.202:8081/admin/api/words/batch-import', {
+      const response = await fetch('/admin/api/words/batch-import', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

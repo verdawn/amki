@@ -22,12 +22,10 @@ interface DashboardProps {
 }
 
 type ActiveTab = 'welcome' | 'words' | 'decks' | 'study' | 'diagnosis' | 'profile'
-type StudyMode = 'enhanced'
 type DiagnosisMode = 'menu' | 'analytics' | 'weakness' | 'performance'
 
 const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpdate }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('welcome')
-  const [studyMode, setStudyMode] = useState<StudyMode>('enhanced')
   const [diagnosisMode, setDiagnosisMode] = useState<DiagnosisMode>('menu')
 
 

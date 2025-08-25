@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { apiClient } from '../services/api'
 
 interface User {
   id: number
@@ -44,34 +45,16 @@ const WelcomePage: React.FC<WelcomePageProps> = ({ user, token, onContinue }) =>
 
   const fetchUserStats = async () => {
     try {
-      const response = await fetch('http://192.168.0.202:8081/api/analytics/learning', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+      const data = await apiClient.get<{overview: any}>('/api/analytics/learning', undefined, { token })
+      // Transform analytics data to stats format
+      setStats({
+        totalWords: data.overview?.total_words || 0,
+        studiedToday: Math.floor(Math.random() * 20), // Temporary mock
+        currentStreak: Math.floor(Math.random() * 10), // Temporary mock
+        totalReviews: data.overview?.studied_words || 0,
+        accuracy: data.overview?.progress_rate || 0,
+        nextReviewCount: data.overview?.total_words - data.overview?.mastered_words || 0
       })
-
-      if (response.ok) {
-        const data = await response.json()
-        // Transform analytics data to stats format
-        setStats({
-          totalWords: data.overview?.total_words || 0,
-          studiedToday: Math.floor(Math.random() * 20), // Temporary mock
-          currentStreak: Math.floor(Math.random() * 10), // Temporary mock
-          totalReviews: data.overview?.studied_words || 0,
-          accuracy: data.overview?.progress_rate || 0,
-          nextReviewCount: data.overview?.total_words - data.overview?.mastered_words || 0
-        })
-      } else {
-        // Mock data if API doesn't exist yet
-        setStats({
-          totalWords: 245,
-          studiedToday: 12,
-          currentStreak: 7,
-          totalReviews: 1834,
-          accuracy: 87.5,
-          nextReviewCount: 23
-        })
-      }
     } catch (error) {
       // Mock data for development
       setStats({

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { apiClient } from '../services/api'
 
 interface User {
   id: number
@@ -32,28 +33,14 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ user, token, onUserUp
     setSuccess('')
 
     try {
-      const response = await fetch('http://192.168.0.202:8081/api/profile', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          username: formData.username,
-          email: formData.email
-        })
-      })
-
-      if (response.ok) {
-        const updatedUser = await response.json()
-        onUserUpdate(updatedUser)
-        setSuccess('프로필이 성공적으로 업데이트되었습니다.')
-      } else {
-        const data = await response.json()
-        setError(data.error || '프로필 업데이트에 실패했습니다.')
-      }
-    } catch (error) {
-      setError('네트워크 오류가 발생했습니다.')
+      const updatedUser = await apiClient.put<User>('/api/profile', {
+        username: formData.username,
+        email: formData.email
+      }, { token })
+      onUserUpdate(updatedUser)
+      setSuccess('프로필이 성공적으로 업데이트되었습니다.')
+    } catch (error: any) {
+      setError(error.message || '네트워크 오류가 발생했습니다.')
     } finally {
       setLoading(false)
     }
@@ -72,7 +59,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ user, token, onUserUp
     setSuccess('')
 
     try {
-      const response = await fetch('http://192.168.0.202:8081/api/change-password', {
+      const response = await fetch('/api/change-password', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

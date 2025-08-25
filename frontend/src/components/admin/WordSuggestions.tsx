@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react'
 import { analyzeWordDifficulty, getDifficultyColor, getDifficultyLabel } from '../../utils/wordDifficultyAnalyzer'
-import type { Word } from '../../types'
 
 interface WordSuggestion {
   word: string
@@ -67,7 +66,7 @@ const WordSuggestions: React.FC<WordSuggestionsProps> = ({
 
   const checkExistingWords = async (words: string[]): Promise<Set<string>> => {
     try {
-      const response = await fetch('http://192.168.0.202:8081/admin/api/words/check-existence', {
+      const response = await fetch('/admin/api/words/check-existence', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { EnhancedWordAPI } from '../services/enhanced-word-api'
 import { WordHelpers } from '../utils/word-helpers'
 import type { WordTypeEnum } from '../types/enhanced-word'
@@ -30,7 +30,6 @@ interface WordManagerProps {
 
 const WordManager: React.FC<WordManagerProps> = ({ token }) => {
   const [words, setWords] = useState<Word[]>([])
-  const [error, setError] = useState('')
   const [expandedWords, setExpandedWords] = useState<Set<number>>(new Set())
   
   // Filter states
@@ -59,11 +58,10 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
   const [isLoading, setIsLoading] = useState(false)
   
   // Debounce timer ref
-  const debounceTimer = useRef<NodeJS.Timeout | null>(null)
+  const debounceTimer = useRef<number | null>(null)
 
   const fetchWords = async (page?: number) => {
     setIsLoading(true)
-    setError('')
     
     const targetPage = page || currentPage
     
