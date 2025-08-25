@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import WordManager from './WordManager'
-import EnhancedFlashcardStudy from './EnhancedFlashcardStudy'
+import StudySession from './StudySession'
 import LearningDashboard from './LearningDashboard'
 import WeaknessAnalysis from './WeaknessAnalysis'
 import PerformanceDashboard from './PerformanceDashboard'
@@ -68,10 +68,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
         {activeTab === 'words' && <WordManager token={token} />}
         {activeTab === 'decks' && <DeckManager token={token} />}
         {activeTab === 'study' && (
-          <EnhancedFlashcardStudy 
-            token={token} 
-            onBack={() => setActiveTab('welcome')}
-          />
+          <StudySession token={token} />
         )}
         {activeTab === 'diagnosis' && (
           <>

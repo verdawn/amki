@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import React, { useState } from 'react'
 import { apiClient } from '../services/api'
 
 interface User {
@@ -21,6 +21,12 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ user, token, onUserUp
     currentPassword: '',
     newPassword: '',
     confirmPassword: ''
+  })
+  const [studySettings, setStudySettings] = useState({
+    extraStudyPercentage: 20,
+    extraStudyDays: 3,
+    defaultDailyTarget: 100,
+    defaultLanguageMode: 'korean' as 'korean' | 'english'
   })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -89,6 +95,35 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ user, token, onUserUp
       setLoading(false)
     }
   }
+
+  const saveStudySettings = async () => {
+    setLoading(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      // Save to localStorage for now (could be extended to save to backend)
+      localStorage.setItem('amki_study_settings', JSON.stringify(studySettings))
+      setSuccess('학습 설정이 성공적으로 저장되었습니다.')
+    } catch (error) {
+      setError('설정 저장에 실패했습니다.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Load study settings from localStorage on component mount
+  React.useEffect(() => {
+    const savedSettings = localStorage.getItem('amki_study_settings')
+    if (savedSettings) {
+      try {
+        const parsed = JSON.parse(savedSettings)
+        setStudySettings(parsed)
+      } catch (error) {
+        console.error('Failed to parse saved study settings:', error)
+      }
+    }
+  }, [])
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
@@ -246,11 +281,16 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ user, token, onUserUp
                     <div className="text-sm font-medium">일일 목표</div>
                     <div className="text-xs text-gray-600">하루 학습 단어 수</div>
                   </div>
-                  <select className="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-black">
+                  <select 
+                    value={studySettings.defaultDailyTarget}
+                    onChange={(e) => setStudySettings({...studySettings, defaultDailyTarget: parseInt(e.target.value)})}
+                    className="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                  >
                     <option value="10">10개</option>
                     <option value="20">20개</option>
                     <option value="30">30개</option>
                     <option value="50">50개</option>
+                    <option value="100">100개</option>
                   </select>
                 </div>
 
@@ -259,27 +299,65 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ user, token, onUserUp
                     <div className="text-sm font-medium">학습 모드</div>
                     <div className="text-xs text-gray-600">기본 언어 설정</div>
                   </div>
-                  <select className="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-black">
+                  <select 
+                    value={studySettings.defaultLanguageMode}
+                    onChange={(e) => setStudySettings({...studySettings, defaultLanguageMode: e.target.value as 'korean' | 'english'})}
+                    className="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                  >
                     <option value="korean">한국어</option>
                     <option value="english">English</option>
                   </select>
                 </div>
 
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-sm font-medium">알림 설정</div>
-                    <div className="text-xs text-gray-600">리마인더 알림</div>
+                <div className="border-t border-gray-200 pt-3">
+                  <h4 className="text-xs font-medium text-gray-700 mb-2">고급 설정</h4>
+                  
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-xs font-medium">추가 학습 비율</div>
+                        <div className="text-xs text-gray-500">목표량 부족시 추가 학습 비율</div>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <input
+                          type="number"
+                          min="10"
+                          max="50"
+                          value={studySettings.extraStudyPercentage}
+                          onChange={(e) => setStudySettings({...studySettings, extraStudyPercentage: parseInt(e.target.value)})}
+                          className="w-16 px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                        <span className="text-xs text-gray-500">%</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-xs font-medium">추가 학습 대상 일수</div>
+                        <div className="text-xs text-gray-500">며칠 이내 복습 카드까지 포함</div>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <input
+                          type="number"
+                          min="1"
+                          max="7"
+                          value={studySettings.extraStudyDays}
+                          onChange={(e) => setStudySettings({...studySettings, extraStudyDays: parseInt(e.target.value)})}
+                          className="w-16 px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                        <span className="text-xs text-gray-500">일</span>
+                      </div>
+                    </div>
                   </div>
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 border-gray-300 rounded focus:ring-black"
-                    defaultChecked
-                  />
                 </div>
               </div>
 
-              <button className="mt-3 bg-black text-white px-4 py-2 rounded text-sm hover:bg-gray-800 w-full">
-                설정 저장
+              <button 
+                onClick={saveStudySettings}
+                disabled={loading}
+                className="mt-3 bg-black text-white px-4 py-2 rounded text-sm hover:bg-gray-800 w-full disabled:opacity-50"
+              >
+                {loading ? '저장 중...' : '설정 저장'}
               </button>
             </div>
 

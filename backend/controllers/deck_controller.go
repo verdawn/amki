@@ -74,6 +74,10 @@ func GetDecks(c *gin.Context) {
 	
 	// Add own decks
 	for _, deck := range ownDecks {
+		// Get word count for this deck
+		var wordCount int64
+		database.DB.Table("deck_words").Where("deck_id = ?", deck.ID).Count(&wordCount)
+		
 		allDecks = append(allDecks, gin.H{
 			"id":          deck.ID,
 			"name":        deck.Name,
@@ -82,6 +86,7 @@ func GetDecks(c *gin.Context) {
 			"user_id":     deck.UserID,
 			"created_at":  deck.CreatedAt,
 			"updated_at":  deck.UpdatedAt,
+			"word_count":  wordCount,
 			"is_own":      true,
 			"original_creator": "",
 		})
@@ -89,6 +94,10 @@ func GetDecks(c *gin.Context) {
 	
 	// Add public decks added by user
 	for _, userDeck := range userDecks {
+		// Get word count for this deck
+		var wordCount int64
+		database.DB.Table("deck_words").Where("deck_id = ?", userDeck.Deck.ID).Count(&wordCount)
+		
 		allDecks = append(allDecks, gin.H{
 			"id":          userDeck.Deck.ID,
 			"name":        userDeck.Deck.Name,
@@ -98,6 +107,7 @@ func GetDecks(c *gin.Context) {
 			"created_at":  userDeck.Deck.CreatedAt,
 			"updated_at":  userDeck.Deck.UpdatedAt,
 			"added_at":    userDeck.AddedAt,
+			"word_count":  wordCount,
 			"is_own":      false,
 			"original_creator": userDeck.Deck.User.Username,
 		})
@@ -317,10 +327,8 @@ func GetPublicDecks(c *gin.Context) {
 		// Get deck statistics (similar to admin API but for public view)
 		wordCount := len(deck.DeckWords)
 		var usageCount int64
-		database.DB.Model(&models.UserWord{}).
-			Joins("JOIN deck_words ON deck_words.word_id = user_words.word_id").
-			Where("deck_words.deck_id = ?", deck.ID).
-			Count(&usageCount)
+		// Count how many users have added this public deck
+		database.DB.Model(&models.UserDeck{}).Where("deck_id = ?", deck.ID).Count(&usageCount)
 
 		deckWithStats := gin.H{
 			"id":          deck.ID,

@@ -91,6 +91,10 @@ func main() {
 		api.GET("/study/stats", controllers.GetStudyStats)
 		api.POST("/study/sessions", controllers.StartStudySession)
 		api.PUT("/study/sessions/:id/complete", controllers.CompleteStudySession)
+		
+		// New study session routes
+		api.GET("/study/session", controllers.GetStudySession)
+		api.POST("/study/answer", controllers.SubmitAnswer)
 	}
 
 	// Enhanced study system with improved spaced repetition

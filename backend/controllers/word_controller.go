@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -551,4 +552,240 @@ func PreviewNextSchedule(c *gin.Context) {
 		"interval_text": intervalText,
 		"next_review": previewUserWord.NextReview,
 	})
+}
+
+// StudySessionRequest represents the request structure for starting a study session
+type StudySessionRequest struct {
+	Decks              []uint `json:"decks" form:"decks"`
+	Limit              int    `json:"limit" form:"limit"`
+	Mode               string `json:"mode" form:"mode"`
+	ExtraPercentage    int    `json:"extra_percentage" form:"extra_percentage"`
+	ExtraDays          int    `json:"extra_days" form:"extra_days"`
+}
+
+// StudySessionResponse represents the response structure for study session
+type StudySessionResponse struct {
+	Words         []WordResponse `json:"words"`
+	IsExtraStudy  bool           `json:"is_extra_study"`
+	Message       string         `json:"message,omitempty"`
+}
+
+// AnswerRequest represents the request structure for submitting an answer
+type AnswerRequest struct {
+	WordID    uint   `json:"word_id" binding:"required"`
+	IsCorrect bool   `json:"is_correct" binding:"required"`
+	StudyMode string `json:"study_mode" binding:"required,oneof=korean english"`
+}
+
+// GetStudySession returns words for a study session based on configuration
+func GetStudySession(c *gin.Context) {
+	userID, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+
+	// Parse query parameters
+	decksParam := c.Query("decks")
+	limitStr := c.DefaultQuery("limit", "20")
+	extraPercentageStr := c.DefaultQuery("extra_percentage", "20")
+	extraDaysStr := c.DefaultQuery("extra_days", "3")
+
+	limit, _ := strconv.Atoi(limitStr)
+	extraPercentage, _ := strconv.Atoi(extraPercentageStr)
+	extraDays, _ := strconv.Atoi(extraDaysStr)
+
+	// Parse deck IDs
+	var deckIDs []uint
+	if decksParam != "" {
+		deckStrs := strings.Split(decksParam, ",")
+		for _, deckStr := range deckStrs {
+			if deckID, err := strconv.ParseUint(strings.TrimSpace(deckStr), 10, 32); err == nil {
+				deckIDs = append(deckIDs, uint(deckID))
+			}
+		}
+	}
+
+	if len(deckIDs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "At least one deck must be selected"})
+		return
+	}
+
+	now := time.Now()
+	var words []models.Word
+	var userWords []models.UserWord
+	isExtraStudy := false
+
+	// First, get due words (normal study) using raw SQL for better control
+	rawQuery := `
+		SELECT DISTINCT w.* FROM words w
+		INNER JOIN deck_words dw ON w.id = dw.word_id
+		INNER JOIN user_words uw ON w.id = uw.word_id AND uw.user_id = ?
+		WHERE dw.deck_id IN (?) AND (uw.next_review IS NULL OR uw.next_review <= ?)
+		ORDER BY 
+			CASE WHEN uw.next_review IS NULL THEN 0 ELSE 1 END,
+			COALESCE(uw.familiarity, 0) ASC,
+			uw.last_reviewed ASC
+		LIMIT ?
+	`
+	
+	deckIDsStr := strings.Join(strings.Fields(strings.Trim(fmt.Sprint(deckIDs), "[]")), ",")
+	
+	if err := database.DB.Raw(rawQuery, userID, deckIDsStr, now, limit).Scan(&words).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch words"})
+		return
+	}
+
+	// If we don't have enough words, try to get additional words within extraDays
+	if len(words) < limit {
+		isExtraStudy = true
+		extraLimit := int(float64(limit-len(words)) * float64(extraPercentage) / 100.0)
+		if extraLimit > 0 {
+			futureDate := now.AddDate(0, 0, extraDays)
+			
+			var extraWords []models.Word
+			var existingWordIDs []uint
+			for _, word := range words {
+				existingWordIDs = append(existingWordIDs, word.ID)
+			}
+			
+			extraRawQuery := `
+				SELECT DISTINCT w.* FROM words w
+				INNER JOIN deck_words dw ON w.id = dw.word_id
+				INNER JOIN user_words uw ON w.id = uw.word_id AND uw.user_id = ?
+				WHERE dw.deck_id IN (?) AND uw.next_review > ? AND uw.next_review <= ?
+				AND w.id NOT IN (?)
+				ORDER BY uw.next_review ASC
+				LIMIT ?
+			`
+			
+			existingIDsStr := ""
+			if len(existingWordIDs) > 0 {
+				existingIDsStr = strings.Join(strings.Fields(strings.Trim(fmt.Sprint(existingWordIDs), "[]")), ",")
+			} else {
+				existingIDsStr = "0" // dummy value so query doesn't fail
+			}
+			
+			if err := database.DB.Raw(extraRawQuery, userID, deckIDsStr, now, futureDate, existingIDsStr, extraLimit).Scan(&extraWords).Error; err == nil {
+				words = append(words, extraWords...)
+			}
+		}
+	}
+
+	// If still no words available
+	if len(words) == 0 {
+		c.JSON(http.StatusOK, StudySessionResponse{
+			Words:        []WordResponse{},
+			IsExtraStudy: false,
+			Message:      "No words available for study within the specified time frame",
+		})
+		return
+	}
+
+	// Get user progress for all words
+	var wordIDs []uint
+	for _, word := range words {
+		wordIDs = append(wordIDs, word.ID)
+	}
+
+	if err := database.DB.Where("user_id = ? AND word_id IN ?", userID, wordIDs).Find(&userWords).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch user progress"})
+		return
+	}
+
+	// Create progress map for easy lookup
+	progressMap := make(map[uint]*models.UserWord)
+	for i := range userWords {
+		progressMap[userWords[i].WordID] = &userWords[i]
+	}
+
+	// Prepare response
+	wordResponses := make([]WordResponse, len(words))
+	for i, word := range words {
+		wordResponses[i] = WordResponse{
+			Word:         word,
+			UserProgress: progressMap[word.ID],
+		}
+	}
+
+	c.JSON(http.StatusOK, StudySessionResponse{
+		Words:        wordResponses,
+		IsExtraStudy: isExtraStudy,
+	})
+}
+
+// SubmitAnswer processes the answer for a study word
+func SubmitAnswer(c *gin.Context) {
+	userID, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+
+	var req AnswerRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Get or create user word progress
+	var userWord models.UserWord
+	err := database.DB.Where("user_id = ? AND word_id = ?", userID, req.WordID).First(&userWord).Error
+	
+	if err == gorm.ErrRecordNotFound {
+		// Create new progress record
+		userWord = models.UserWord{
+			UserID:       userID.(uint),
+			WordID:       req.WordID,
+			Familiarity:  0,
+			ReviewCount:  0,
+			CorrectCount: 0,
+		}
+	} else if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch user progress"})
+		return
+	}
+
+	// Update progress
+	userWord.ReviewCount++
+	if req.IsCorrect {
+		userWord.CorrectCount++
+	}
+
+	// Calculate next review using spaced repetition
+	spacedRepetition := services.NewSpacedRepetitionService()
+	spacedRepetition.CalculateNextReview(&userWord, req.IsCorrect)
+
+	// Save progress
+	if userWord.ID == 0 {
+		if err := database.DB.Create(&userWord).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create progress"})
+			return
+		}
+	} else {
+		if err := database.DB.Save(&userWord).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update progress"})
+			return
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":        "Answer submitted successfully",
+		"next_review":    userWord.NextReview,
+		"familiarity":    userWord.Familiarity,
+		"interval_days":  userWord.IntervalDays,
+	})
+}
+
+// Helper function to extract word IDs from a slice of words
+func getWordIDs(words []models.Word) []uint {
+	if len(words) == 0 {
+		return []uint{0} // Return a dummy ID to avoid empty IN clause
+	}
+	
+	ids := make([]uint, len(words))
+	for i, word := range words {
+		ids[i] = word.ID
+	}
+	return ids
 }
