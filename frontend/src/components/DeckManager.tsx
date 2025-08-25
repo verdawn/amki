@@ -118,6 +118,10 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
         const data = await response.json()
         console.log('Fetched decks data:', data)
         console.log('Setting decks to:', data.length, 'items')
+        console.log('📊 덱별 상세 정보:')
+        data.forEach((deck: any, index: number) => {
+          console.log(`  덱 ${index + 1}: ${deck.name} - ${deck.word_count}개 단어 (ID: ${deck.id})`)
+        })
         setDecks(data)
       } else {
         const errorText = await response.text()
@@ -579,7 +583,7 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
                   )}
                   
                   <div className="flex items-center justify-between text-xs text-gray-500">
-                    <span>{deck.deck_words?.length || 0}개 단어</span>
+                    <span>{deck.word_count || 0}개 단어</span>
                     <div className="flex items-center space-x-2">
                       {deck.added_at && (
                         <span>추가됨: {new Date(deck.added_at).toLocaleDateString()}</span>
