@@ -34,6 +34,7 @@ const StudySession: React.FC<StudySessionProps> = ({ token }) => {
   const [languageMode, setLanguageMode] = useState<'korean' | 'english'>('korean')
   const [dailyTarget, setDailyTarget] = useState(100)
   const [selectedDeckIds, setSelectedDeckIds] = useState<number[]>([])
+  const [isDeckListExpanded, setIsDeckListExpanded] = useState(false)
   
   // 저장된 설정
   const [savedSettings, setSavedSettings] = useState<StudySettings>({
@@ -161,7 +162,7 @@ const StudySession: React.FC<StudySessionProps> = ({ token }) => {
     } finally {
       setLoading(false)
     }
-  }, [availableDecks, dailyTarget, languageMode, savedSettings, token])
+  }, [availableDecks, selectedDeckIds, dailyTarget, languageMode, savedSettings, token])
 
   /**
    * 답안 제출 및 다음 카드로 이동
@@ -244,6 +245,14 @@ const StudySession: React.FC<StudySessionProps> = ({ token }) => {
     }
   }, [availableDecks, studyStarted, startStudySession])
 
+  // 덱 선택 변경 시 재시작
+  useEffect(() => {
+    if (studyStarted && availableDecks.length > 0 && selectedDeckIds.length > 0) {
+      console.log('덱 선택 변경 감지, 학습 세션 재시작:', selectedDeckIds)
+      startStudySession()
+    }
+  }, [selectedDeckIds, studyStarted, availableDecks, startStudySession])
+
   // 설정 변경 시 재시작
   useEffect(() => {
     if (studyStarted && availableDecks.length > 0) {
@@ -269,29 +278,67 @@ const StudySession: React.FC<StudySessionProps> = ({ token }) => {
       <div className="h-full flex flex-col bg-gray-50 overflow-hidden">
         {/* 상단 설정 바 */}
         <div className="bg-white border-b border-gray-200 px-6 py-4 flex-shrink-0">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center space-x-4">
-              <select
-                value={languageMode}
-                onChange={(e) => setLanguageMode(e.target.value as 'korean' | 'english')}
-                className="px-3 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="korean">한국어 모드</option>
-                <option value="english">English 모드</option>
-              </select>
-              <select
-                value={dailyTarget}
-                onChange={(e) => setDailyTarget(parseInt(e.target.value))}
-                className="px-3 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value={10}>10개</option>
-                <option value={20}>20개</option>
-                <option value={30}>30개</option>
-                <option value={50}>50개</option>
-                <option value={100}>100개</option>
-              </select>
-            </div>
+          <div className="flex items-center space-x-4 mb-3">
+            <select
+              value={languageMode}
+              onChange={(e) => setLanguageMode(e.target.value as 'korean' | 'english')}
+              className="px-3 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+            >
+              <option value="korean">한국어 모드</option>
+              <option value="english">English 모드</option>
+            </select>
+            <select
+              value={dailyTarget}
+              onChange={(e) => setDailyTarget(parseInt(e.target.value))}
+              className="px-3 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+            >
+              <option value={10}>10개</option>
+              <option value={20}>20개</option>
+              <option value={30}>30개</option>
+              <option value={50}>50개</option>
+              <option value={100}>100개</option>
+            </select>
           </div>
+          
+          {/* 덱 선택 표시 및 확장/축소 */}
+          <button
+            onClick={() => setIsDeckListExpanded(!isDeckListExpanded)}
+            className="flex items-center justify-between w-full p-2 bg-gray-50 rounded border hover:bg-gray-100 transition-colors"
+          >
+            <span className="text-sm text-gray-700">
+              선택된 덱: {selectedDeckIds.length}개 / {availableDecks.length}개
+            </span>
+            <svg 
+              className={`w-4 h-4 transition-transform ${isDeckListExpanded ? 'rotate-180' : ''}`}
+              fill="none" 
+              stroke="currentColor" 
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          
+          {/* 확장된 덱 리스트 */}
+          {isDeckListExpanded && (
+            <div className="mt-3 p-3 bg-gray-50 rounded border">
+              <div className="grid grid-cols-2 gap-2">
+                {availableDecks.map(deck => (
+                  <button
+                    key={deck.id}
+                    onClick={() => toggleDeckSelection(deck.id)}
+                    className={`px-3 py-2 text-sm rounded border transition-colors text-left ${
+                      selectedDeckIds.includes(deck.id)
+                        ? 'bg-blue-100 border-blue-300 text-blue-700'
+                        : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-100'
+                    }`}
+                  >
+                    <div className="font-medium">{deck.name}</div>
+                    <div className="text-xs text-gray-500">{deck.word_count || 0}개 단어</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex-1 flex items-center justify-center p-6">
@@ -336,7 +383,7 @@ const StudySession: React.FC<StudySessionProps> = ({ token }) => {
     <div className="h-full flex flex-col bg-gray-50 overflow-hidden">
       {/* 상단 설정 및 진행률 바 */}
       <div className="bg-white border-b border-gray-200 px-6 py-4 flex-shrink-0">
-        <div className="flex justify-between items-center mb-3">
+        <div className="flex items-center justify-between mb-3">
           <div className="flex items-center space-x-4">
             <select
               value={languageMode}
@@ -364,27 +411,46 @@ const StudySession: React.FC<StudySessionProps> = ({ token }) => {
           </div>
         </div>
         
-        {/* 덱 선택 UI */}
-        {availableDecks.length > 0 && (
-          <div className="mb-3">
-            <div className="text-xs font-medium text-gray-700 mb-2">학습할 덱 선택:</div>
-            <div className="flex flex-wrap gap-2">
+        {/* 덱 선택 표시 및 확장/축소 */}
+        <button
+          onClick={() => setIsDeckListExpanded(!isDeckListExpanded)}
+          className="flex items-center justify-between w-full p-2 bg-gray-50 rounded border hover:bg-gray-100 transition-colors mb-3"
+        >
+          <span className="text-sm text-gray-700">
+            선택된 덱: {selectedDeckIds.length}개 / {availableDecks.length}개
+          </span>
+          <svg 
+            className={`w-4 h-4 transition-transform ${isDeckListExpanded ? 'rotate-180' : ''}`}
+            fill="none" 
+            stroke="currentColor" 
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+        
+        {/* 확장된 덱 리스트 */}
+        {isDeckListExpanded && (
+          <div className="mb-3 p-3 bg-gray-50 rounded border">
+            <div className="grid grid-cols-2 gap-2">
               {availableDecks.map(deck => (
                 <button
                   key={deck.id}
                   onClick={() => toggleDeckSelection(deck.id)}
-                  className={`px-3 py-1 text-xs rounded-full border transition-colors ${
+                  className={`px-3 py-2 text-sm rounded border transition-colors text-left ${
                     selectedDeckIds.includes(deck.id)
                       ? 'bg-blue-100 border-blue-300 text-blue-700'
-                      : 'bg-gray-100 border-gray-300 text-gray-600 hover:bg-gray-200'
+                      : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-100'
                   }`}
                 >
-                  {deck.name} ({deck.word_count || 0})
+                  <div className="font-medium">{deck.name}</div>
+                  <div className="text-xs text-gray-500">{deck.word_count || 0}개 단어</div>
                 </button>
               ))}
             </div>
           </div>
         )}
+        
         <div className="w-full bg-gray-200 rounded-full h-2">
           <div 
             className="bg-blue-600 h-2 rounded-full transition-all duration-300"
