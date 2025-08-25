@@ -616,22 +616,15 @@ func GetStudySession(c *gin.Context) {
 	var userWords []models.UserWord
 	isExtraStudy := false
 
-	// First, get due words (normal study) using raw SQL for better control
-	rawQuery := `
-		SELECT DISTINCT w.* FROM words w
-		INNER JOIN deck_words dw ON w.id = dw.word_id
-		INNER JOIN user_words uw ON w.id = uw.word_id AND uw.user_id = ?
-		WHERE dw.deck_id IN (?) AND (uw.next_review IS NULL OR uw.next_review <= ?)
-		ORDER BY 
-			CASE WHEN uw.next_review IS NULL THEN 0 ELSE 1 END,
-			COALESCE(uw.familiarity, 0) ASC,
-			uw.last_reviewed ASC
-		LIMIT ?
-	`
-	
-	deckIDsStr := strings.Join(strings.Fields(strings.Trim(fmt.Sprint(deckIDs), "[]")), ",")
-	
-	if err := database.DB.Raw(rawQuery, userID, deckIDsStr, now, limit).Scan(&words).Error; err != nil {
+	// First, get due words (normal study) using GORM for proper IN clause handling
+	if err := database.DB.Table("words w").
+		Select("DISTINCT w.*").
+		Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
+		Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.user_id = ?", userID).
+		Where("dw.deck_id IN ? AND (uw.next_review IS NULL OR uw.next_review <= ?)", deckIDs, now).
+		Order("CASE WHEN uw.next_review IS NULL THEN 0 ELSE 1 END, COALESCE(uw.familiarity, 0) ASC, uw.last_reviewed ASC").
+		Limit(limit).
+		Find(&words).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch words"})
 		return
 	}
@@ -649,24 +642,18 @@ func GetStudySession(c *gin.Context) {
 				existingWordIDs = append(existingWordIDs, word.ID)
 			}
 			
-			extraRawQuery := `
-				SELECT DISTINCT w.* FROM words w
-				INNER JOIN deck_words dw ON w.id = dw.word_id
-				INNER JOIN user_words uw ON w.id = uw.word_id AND uw.user_id = ?
-				WHERE dw.deck_id IN (?) AND uw.next_review > ? AND uw.next_review <= ?
-				AND w.id NOT IN (?)
-				ORDER BY uw.next_review ASC
-				LIMIT ?
-			`
+			// Use GORM query builder for extra words to properly handle IN clauses
+			query := database.DB.Table("words w").
+				Select("DISTINCT w.*").
+				Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
+				Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.user_id = ?", userID).
+				Where("dw.deck_id IN ? AND uw.next_review > ? AND uw.next_review <= ?", deckIDs, now, futureDate)
 			
-			existingIDsStr := ""
 			if len(existingWordIDs) > 0 {
-				existingIDsStr = strings.Join(strings.Fields(strings.Trim(fmt.Sprint(existingWordIDs), "[]")), ",")
-			} else {
-				existingIDsStr = "0" // dummy value so query doesn't fail
+				query = query.Where("w.id NOT IN ?", existingWordIDs)
 			}
 			
-			if err := database.DB.Raw(extraRawQuery, userID, deckIDsStr, now, futureDate, existingIDsStr, extraLimit).Scan(&extraWords).Error; err == nil {
+			if err := query.Order("uw.next_review ASC").Limit(extraLimit).Find(&extraWords).Error; err == nil {
 				words = append(words, extraWords...)
 			}
 		}
