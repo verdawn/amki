@@ -5,10 +5,18 @@ export interface RequestOptions extends RequestInit {
   token?: string
 }
 
+/**
+ * Centralized API client for making HTTP requests
+ * Handles authentication, error handling, and type safety
+ */
 class ApiClient {
   private baseURL: string
   private defaultHeaders: HeadersInit
 
+  /**
+   * Creates a new API client instance
+   * @param baseURL - Base URL for API requests, defaults to environment variable
+   */
   constructor(baseURL: string = API_BASE_URL) {
     this.baseURL = baseURL
     this.defaultHeaders = {

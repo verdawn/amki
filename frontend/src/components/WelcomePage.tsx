@@ -23,7 +23,7 @@ interface UserStats {
 interface WelcomePageProps {
   user: User
   token: string
-  onContinue: () => void
+  onContinue?: () => void
 }
 
 const WelcomePage: React.FC<WelcomePageProps> = ({ user, token, onContinue }) => {
