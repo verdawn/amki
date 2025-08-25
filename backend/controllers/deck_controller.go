@@ -387,6 +387,33 @@ func AddPublicDeckToUser(c *gin.Context) {
 		return
 	}
 
+	// Get all words from the deck
+	var deckWords []models.DeckWord
+	if err := database.DB.Where("deck_id = ?", deckID).Find(&deckWords).Error; err != nil {
+		log.Printf("Failed to fetch deck words: %v", err)
+	} else {
+		// Add each word to user's word collection if not already exists
+		for _, deckWord := range deckWords {
+			var existingUserWord models.UserWord
+			if err := database.DB.Where("user_id = ? AND word_id = ?", userID, deckWord.WordID).First(&existingUserWord).Error; err != nil {
+				// Word doesn't exist for this user, add it
+				now := time.Now()
+				userWord := models.UserWord{
+					UserID:      userID.(uint),
+					WordID:      deckWord.WordID,
+					Familiarity: 0,
+					NextReview:  &now,
+					ReviewCount: 0,
+					CreatedAt:   now,
+					UpdatedAt:   now,
+				}
+				if err := database.DB.Create(&userWord).Error; err != nil {
+					log.Printf("Failed to add word %d to user %d: %v", deckWord.WordID, userID, err)
+				}
+			}
+		}
+	}
+
 	// Get word count for response
 	var wordCount int64
 	database.DB.Model(&models.DeckWord{}).Where("deck_id = ?", deckID).Count(&wordCount)

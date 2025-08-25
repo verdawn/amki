@@ -30,16 +30,6 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
   const [studyMode, setStudyMode] = useState<StudyMode>('enhanced')
   const [diagnosisMode, setDiagnosisMode] = useState<DiagnosisMode>('menu')
 
-  // Show welcome page on first load
-  if (activeTab === 'welcome') {
-    return (
-      <WelcomePage
-        user={user}
-        token={token}
-        onContinue={() => setActiveTab('study')}
-      />
-    )
-  }
 
   return (
     <div className="h-screen bg-white flex flex-col overflow-hidden">
@@ -48,34 +38,35 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
         <div className="px-4 py-3">
           <div className="flex justify-between items-center">
             <div className="flex items-center space-x-3">
-              <h1 className="text-lg font-bold text-black">AMKI</h1>
+              <h1 
+                className="text-lg font-bold text-black cursor-pointer hover:text-gray-700 transition-colors"
+                onClick={() => setActiveTab('welcome')}
+              >
+                AMKI
+              </h1>
               <span className="text-sm text-gray-600 hidden sm:inline">
                 안녕하세요, {user.username}님
               </span>
             </div>
-            <div className="flex items-center space-x-2">
-              <button
-                onClick={() => setActiveTab('welcome')}
-                className="text-gray-500 hover:text-black p-1"
-                title="홈으로"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-                </svg>
-              </button>
-              <button
-                onClick={onLogout}
-                className="px-2 py-1 border border-gray-300 rounded text-xs hover:bg-gray-50"
-              >
-                로그아웃
-              </button>
-            </div>
+            <button
+              onClick={onLogout}
+              className="px-2 py-1 border border-gray-300 rounded text-xs hover:bg-gray-50"
+            >
+              로그아웃
+            </button>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
       <main className="flex-1 overflow-hidden">
+        {activeTab === 'welcome' && (
+          <WelcomePage
+            user={user}
+            token={token}
+            onContinue={() => setActiveTab('study')}
+          />
+        )}
         {activeTab === 'words' && <WordManager token={token} />}
         {activeTab === 'decks' && <DeckManager token={token} />}
         {activeTab === 'study' && (

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { EnhancedWordAPI } from '../services/enhanced-word-api'
 import { WordHelpers } from '../utils/word-helpers'
 import type { WordTypeEnum } from '../types/enhanced-word'
@@ -30,11 +30,6 @@ interface WordManagerProps {
 
 const WordManager: React.FC<WordManagerProps> = ({ token }) => {
   const [words, setWords] = useState<Word[]>([])
-  const [newWord, setNewWord] = useState('')
-  const [mode, setMode] = useState<'korean' | 'english'>('korean')
-  const [selectedWordType, setSelectedWordType] = useState<WordTypeEnum | ''>('')
-  const [selectedCategory, setSelectedCategory] = useState<string>('')
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [expandedWords, setExpandedWords] = useState<Set<number>>(new Set())
   
@@ -55,103 +50,114 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
     word_type: '' as WordTypeEnum | '',
     category: ''
   })
+  
+  // Pagination states
+  const [currentPage, setCurrentPage] = useState(1)
+  const [itemsPerPage] = useState(10)
+  const [totalPages, setTotalPages] = useState(1)
+  const [totalWords, setTotalWords] = useState(0)
+  const [isLoading, setIsLoading] = useState(false)
+  
+  // Debounce timer ref
+  const debounceTimer = useRef<NodeJS.Timeout | null>(null)
 
-  useEffect(() => {
-    fetchWords()
-  }, [])
-
-  const fetchWords = async () => {
+  const fetchWords = async (page?: number) => {
+    setIsLoading(true)
+    setError('')
+    
+    const targetPage = page || currentPage
+    
     try {
-      // First get basic words
-      const response = await fetch('http://192.168.0.202:8081/api/words', {
+      // Build query parameters
+      const params = new URLSearchParams({
+        page: targetPage.toString(),
+        pageSize: itemsPerPage.toString(),
+      })
+      
+      if (searchTerm) {
+        params.append('search', searchTerm)
+      }
+      if (filterWordType) {
+        params.append('wordType', filterWordType)
+      }
+      if (filterCategory) {
+        params.append('category', filterCategory)
+      }
+      
+      const response = await fetch(`http://localhost:8081/api/words?${params.toString()}`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
       })
 
       if (response.ok) {
-        const words = await response.json()
+        const data = await response.json()
         
-        // Enhance each word with metadata if available
-        const enhancedWords = await Promise.all(words.map(async (word: Word) => {
-          try {
-            const enhanced = await EnhancedWordAPI.getEnhancedWord(word.id)
-            return { ...word, ...enhanced }
-          } catch (error) {
-            // If enhanced data fails, return basic word
-            return word
-          }
-        }))
-        
-        setWords(enhancedWords)
+        // Handle paginated response
+        if (data.words !== undefined) {
+          // Ensure words is an array
+          const wordsArray = Array.isArray(data.words) ? data.words : []
+          
+          const processedWords = wordsArray.map((item: any) => {
+            // Check if item has Word property
+            if (item.Word) {
+              return {
+                ...item.Word,
+                user_progress: item.UserProgress
+              }
+            }
+            // If item itself is the word object
+            return item
+          })
+          
+          setWords(processedWords)
+          setTotalWords(data.total || 0)
+          setTotalPages(data.totalPages || 1)
+        } else if (Array.isArray(data)) {
+          // Fallback for old format (array response)
+          setWords(data)
+          setTotalWords(data.length)
+          setTotalPages(Math.ceil(data.length / itemsPerPage))
+        } else {
+          // Unexpected format - set empty
+          setWords([])
+          setTotalWords(0)
+          setTotalPages(1)
+        }
       } else {
         setError('Failed to fetch words')
       }
     } catch (error) {
       setError('Network error')
-    }
-  }
-
-  const addWord = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!newWord.trim()) return
-
-    setLoading(true)
-    setError('')
-
-    try {
-      const response = await fetch('http://192.168.0.202:8081/api/words', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          word: newWord.trim(),
-          mode: mode
-        })
-      })
-
-      if (response.ok) {
-        const newWordData = await response.json()
-        
-        // Add word type if specified (simple manual selection)
-        if (selectedWordType) {
-          try {
-            await EnhancedWordAPI.addWordType(newWordData.id, {
-              type: selectedWordType,
-              is_primary: true
-            })
-          } catch (error) {
-            console.error('Failed to add word type:', error)
-          }
-        }
-        
-        // Add metadata if specified
-        if (selectedCategory) {
-          try {
-            await EnhancedWordAPI.updateWordMetadata(newWordData.id, {
-              category: selectedCategory || undefined
-            })
-          } catch (error) {
-            console.error('Failed to add metadata:', error)
-          }
-        }
-        
-        setWords([newWordData, ...words])
-        setNewWord('')
-        setSelectedWordType('')
-        setSelectedCategory('')
-      } else {
-        const data = await response.json()
-        setError(data.error || 'Failed to add word')
-      }
-    } catch (error) {
-      setError('Network error')
     } finally {
-      setLoading(false)
+      setIsLoading(false)
     }
   }
+
+  // Initial load and page changes
+  useEffect(() => {
+    fetchWords()
+  }, [currentPage, token])
+  
+  // Debounced search effect - only for search and filter changes
+  useEffect(() => {
+    if (debounceTimer.current) {
+      clearTimeout(debounceTimer.current)
+    }
+    
+    debounceTimer.current = setTimeout(() => {
+      // Reset to page 1 when filters change
+      setCurrentPage(1)
+      fetchWords(1)
+    }, 500) // 500ms delay
+    
+    return () => {
+      if (debounceTimer.current) {
+        clearTimeout(debounceTimer.current)
+      }
+    }
+  }, [searchTerm, filterWordType, filterCategory])
+
 
   const toggleWordExpansion = (wordId: number) => {
     const newExpanded = new Set(expandedWords)
@@ -199,7 +205,7 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
   const saveEdit = async (wordId: number) => {
     try {
       // Update basic word information
-      const response = await fetch(`http://192.168.0.202:8081/api/words/${wordId}`, {
+      const response = await fetch(`http://localhost:8081/api/words/${wordId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -257,7 +263,7 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
     if (!confirm('정말로 이 단어를 삭제하시겠습니까?')) return
 
     try {
-      const response = await fetch(`http://192.168.0.202:8081/api/words/${wordId}`, {
+      const response = await fetch(`http://localhost:8081/api/words/${wordId}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -330,31 +336,13 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
     }))
   }
 
-  // Filter words based on search and filter criteria
-  const filteredWords = words.filter(word => {
-    // Search term filter
-    if (searchTerm) {
-      const searchLower = searchTerm.toLowerCase()
-      const matchesWord = word.word.toLowerCase().includes(searchLower)
-      const matchesKorean = word.korean_def?.toLowerCase().includes(searchLower)
-      const matchesEnglish = word.english_def?.toLowerCase().includes(searchLower)
-      if (!matchesWord && !matchesKorean && !matchesEnglish) return false
-    }
-    
-    // Word type filter
-    if (filterWordType) {
-      const primaryType = word.word_types?.find(t => t.is_primary)?.type
-      if (primaryType !== filterWordType) return false
-    }
-    
-    
-    // Category filter
-    if (filterCategory) {
-      if (word.word_metadata?.category !== filterCategory) return false
-    }
-    
-    return true
-  })
+  // No need for client-side filtering anymore - server handles it
+  // Words are already filtered and paginated from the server
+
+  // Reset to first page when filters change
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchTerm, filterWordType, filterCategory])
 
   const clearFilters = () => {
     setSearchTerm('')
@@ -364,55 +352,6 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {/* Header with Add Word */}
-      <div className="bg-white border-b border-gray-200 p-3 flex-shrink-0">
-        <form onSubmit={addWord} className="space-y-2">
-          <div className="flex space-x-2">
-            <input
-              type="text"
-              value={newWord}
-              onChange={(e) => setNewWord(e.target.value)}
-              placeholder="영어 단어 입력..."
-              className="flex-1 px-2 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black"
-              required
-            />
-            <select
-              value={selectedWordType}
-              onChange={(e) => setSelectedWordType(e.target.value as WordTypeEnum | '')}
-              className="px-2 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-black"
-            >
-              <option value="">품사 선택</option>
-              <option value="noun">명사</option>
-              <option value="verb">동사</option>
-              <option value="adjective">형용사</option>
-              <option value="adverb">부사</option>
-              <option value="pronoun">대명사</option>
-              <option value="preposition">전치사</option>
-              <option value="conjunction">접속사</option>
-              <option value="interjection">감탄사</option>
-            </select>
-            <select
-              value={mode}
-              onChange={(e) => setMode(e.target.value as 'korean' | 'english')}
-              className="px-2 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-black"
-            >
-              <option value="korean">한국어</option>
-              <option value="english">English</option>
-            </select>
-            <button
-              type="submit"
-              disabled={loading}
-              className="bg-black text-white px-3 py-2 rounded text-sm hover:bg-gray-800 disabled:opacity-50"
-            >
-              {loading ? '추가 중' : '추가'}
-            </button>
-          </div>
-          
-          {error && (
-            <div className="text-red-600 text-xs bg-red-50 border border-red-200 p-2 rounded">{error}</div>
-          )}
-        </form>
-      </div>
 
       {/* Search and Filter Section */}
       <div className="bg-white border-b border-gray-200 p-3 flex-shrink-0">
@@ -482,21 +421,32 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
       {/* Word List */}
       <div className="flex-1 overflow-y-auto">
         <div className="px-3 py-2 bg-gray-50 border-b border-gray-200 flex-shrink-0 flex justify-between items-center">
-          <h2 className="text-sm font-medium text-black">내 단어 목록 ({filteredWords?.length || 0}개)</h2>
-          {words?.length !== filteredWords?.length && (
+          <h2 className="text-sm font-medium text-black">내 단어 목록 ({totalWords}개)</h2>
+          {currentPage > 1 || totalPages > 1 ? (
+            <span className="text-xs text-gray-500">페이지 {currentPage}/{totalPages}</span>
+          ) : (searchTerm || filterWordType || filterCategory) && (
             <span className="text-xs text-gray-500">전체: {words?.length || 0}개</span>
           )}
         </div>
         
+        {/* Loading State */}
+        {isLoading && (
+          <div className="p-8 text-center">
+            <div className="text-gray-500">단어를 불러오는 중...</div>
+          </div>
+        )}
+        
+        {/* Words List */}
+        {!isLoading && (
         <div className="divide-y divide-gray-200">
-          {filteredWords?.map((word) => {
+          {words?.map((word) => {
             const isExpanded = expandedWords.has(word.id)
             const isEditing = editingWord === word.id
             
             return (
-              <div key={word.id} className="p-3">
+              <div key={word.id} className="p-2">
                 <div 
-                  className="flex items-center justify-between mb-2 cursor-pointer"
+                  className="flex items-center justify-between mb-1 cursor-pointer"
                   onClick={() => toggleWordExpansion(word.id)}
                 >
                   <div className="flex items-center space-x-2">
@@ -504,16 +454,16 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                       {word.word}
                     </span>
                     {word.word_types?.find(t => t.is_primary) && (
-                      <span className="text-xs text-blue-600 px-2 py-1 bg-blue-50 border border-blue-200 rounded">
+                      <span className="text-xs text-blue-600 px-1.5 py-0.5 bg-blue-50 border border-blue-200 rounded">
                         {WordHelpers.formatWordTypeLabel(word.word_types.find(t => t.is_primary)?.type || '')}
                       </span>
                     )}
                     {word.word_metadata?.category && (
-                      <span className="text-xs text-green-600 px-2 py-1 bg-green-50 border border-green-200 rounded">
+                      <span className="text-xs text-green-600 px-1.5 py-0.5 bg-green-50 border border-green-200 rounded">
                         {WordHelpers.formatCategoryLabel(word.word_metadata.category)}
                       </span>
                     )}
-                    <span className="text-xs text-gray-500 px-1 py-1 bg-gray-100 rounded">
+                    <span className="text-xs text-gray-500 px-1.5 py-0.5 bg-gray-100 rounded">
                       숙련도: {word.user_progress?.familiarity || 0}/5
                     </span>
                   </div>
@@ -534,7 +484,7 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
                 </div>
                 
                 {isExpanded && (
-                  <div className="mt-2 space-y-2">
+                  <div className="mt-1 space-y-1">
                     {isEditing ? (
                       <div className="space-y-2">
                         <div className="grid grid-cols-1 gap-2">
@@ -817,13 +767,13 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
             )
           })}
           
-          {(!words || words.length === 0) && (
+          {(!words || words.length === 0) && !isLoading && (
             <div className="p-4 text-center text-gray-500">
               <div className="text-sm">아직 단어가 없습니다. 위에서 첫 번째 단어를 추가해보세요!</div>
             </div>
           )}
           
-          {words?.length > 0 && filteredWords?.length === 0 && (
+          {totalWords > 0 && words?.length === 0 && !isLoading && (
             <div className="p-4 text-center text-gray-500">
               <div className="text-sm">검색 조건에 맞는 단어가 없습니다.</div>
               <button
@@ -835,6 +785,79 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
             </div>
           )}
         </div>
+        )}
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="border-t border-gray-200 px-3 py-2 bg-white">
+            <div className="flex items-center justify-center">
+              <div className="flex items-center space-x-1">
+                <button
+                  onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                  disabled={currentPage === 1}
+                  className="px-3 py-1 text-xs bg-gray-100 text-gray-700 rounded disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-200"
+                >
+                  이전
+                </button>
+                
+                {/* Show page numbers with smart logic */}
+                {(() => {
+                  const pages = []
+                  const range = 1 // Show 1 page on each side of current
+                  
+                  // Always show first page
+                  if (currentPage > range + 2) {
+                    pages.push(1)
+                    if (currentPage > range + 3) {
+                      pages.push('...')
+                    }
+                  }
+                  
+                  // Show pages around current page
+                  for (let i = Math.max(1, currentPage - range); i <= Math.min(totalPages, currentPage + range); i++) {
+                    pages.push(i)
+                  }
+                  
+                  // Always show last page
+                  if (currentPage < totalPages - range - 1) {
+                    if (currentPage < totalPages - range - 2) {
+                      pages.push('...')
+                    }
+                    pages.push(totalPages)
+                  }
+                  
+                  return pages.map((page, index) => {
+                    if (page === '...') {
+                      return <span key={`ellipsis-${index}`} className="text-xs text-gray-400 px-1">...</span>
+                    }
+                    
+                    return (
+                      <button
+                        key={page}
+                        onClick={() => setCurrentPage(page)}
+                        className={`px-2 py-1 text-xs rounded ${
+                          currentPage === page
+                            ? 'bg-black text-white'
+                            : 'border border-gray-300 hover:bg-gray-50'
+                        }`}
+                      >
+                        {page}
+                      </button>
+                    )
+                  })
+                })()}
+                
+                <button
+                  onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+                  disabled={currentPage === totalPages}
+                  className="px-3 py-1 text-xs bg-gray-100 text-gray-700 rounded disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-200"
+                >
+                  다음
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

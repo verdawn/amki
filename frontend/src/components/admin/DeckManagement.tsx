@@ -476,14 +476,13 @@ const DeckManagement: React.FC = () => {
               <label className="block text-sm font-medium text-gray-700">가져올 단어 수</label>
               <input
                 type="number"
-                min="10"
-                max="1000"
+                min="1"
                 value={fileUpload.word_count}
                 onChange={(e) => setFileUpload({ ...fileUpload, word_count: parseInt(e.target.value) || 100 })}
                 className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 px-3 py-2 border"
               />
               <p className="mt-1 text-xs text-gray-500">
-                파일에서 무작위로 선택할 단어의 개수입니다.
+                파일에서 무작위로 선택할 단어의 개수입니다. (제한 없음)
               </p>
             </div>
             

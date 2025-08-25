@@ -13,6 +13,10 @@ interface UserStats {
   totalReviews: number
   accuracy: number
   nextReviewCount: number
+  weeklyWords?: number
+  maxStreak?: number
+  monthlyWords?: number
+  monthlyDays?: number
 }
 
 interface WelcomePageProps {
@@ -158,33 +162,67 @@ const WelcomePage: React.FC<WelcomePageProps> = ({ user, token, onContinue }) =>
           </div>
         )}
 
-        {/* Actions */}
-        <div className="space-y-3 mb-6">
-          <button
-            onClick={onContinue}
-            className="w-full bg-black text-white rounded-lg p-4 hover:bg-gray-800 transition-colors"
-          >
-            <div className="text-center">
-              <h3 className="font-medium mb-1">학습 시작하기</h3>
-              <p className="text-sm opacity-90">
-                {stats?.nextReviewCount || 0}개 단어 대기 중
-              </p>
+        {/* Additional Stats */}
+        <div className="space-y-4 mb-6">
+          {/* Weekly Progress */}
+          <div className="border border-gray-200 rounded-lg p-4">
+            <h3 className="text-sm font-semibold text-black mb-3">주간 학습 진도</h3>
+            <div className="grid grid-cols-7 gap-1">
+              {[...Array(7)].map((_, i) => {
+                const day = new Date()
+                day.setDate(day.getDate() - (6 - i))
+                const dayName = ['일', '월', '화', '수', '목', '금', '토'][day.getDay()]
+                const isToday = i === 6
+                const studied = Math.random() > 0.3 // Mock data
+                
+                return (
+                  <div key={i} className="text-center">
+                    <div className="text-xs text-gray-500 mb-1">{dayName}</div>
+                    <div className={`h-8 rounded ${
+                      studied ? (isToday ? 'bg-black' : 'bg-gray-700') : 'bg-gray-200'
+                    }`}></div>
+                  </div>
+                )
+              })}
             </div>
-          </button>
+          </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              onClick={onContinue}
-              className="border border-gray-300 rounded-lg p-3 hover:bg-gray-50 transition-colors text-center"
-            >
-              <div className="text-sm font-medium">단어 관리</div>
-            </button>
-            <button
-              onClick={onContinue}
-              className="border border-gray-300 rounded-lg p-3 hover:bg-gray-50 transition-colors text-center"
-            >
-              <div className="text-sm font-medium">덱 관리</div>
-            </button>
+          {/* Learning Summary */}
+          <div className="border border-gray-200 rounded-lg p-4">
+            <h3 className="text-sm font-semibold text-black mb-3">학습 요약</h3>
+            <div className="space-y-2">
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-gray-600">복습 대기</span>
+                <span className="text-sm font-medium">{stats?.nextReviewCount || 0}개</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-gray-600">이번 주 학습</span>
+                <span className="text-sm font-medium">{stats?.weeklyWords || 0}개</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-gray-600">평균 정답률</span>
+                <span className="text-sm font-medium">{stats?.accuracy || 0}%</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-gray-600">최장 연속 학습</span>
+                <span className="text-sm font-medium">{stats?.maxStreak || 0}일</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Achievement */}
+          <div className="border border-gray-200 rounded-lg p-4">
+            <h3 className="text-sm font-semibold text-black mb-3">이번 달 성과</h3>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <div className="text-2xl font-bold text-black">{stats?.monthlyWords || 0}</div>
+                <div className="text-xs text-gray-600">학습한 단어</div>
+              </div>
+              <div>
+                <div className="text-2xl font-bold text-black">{stats?.monthlyDays || 0}</div>
+                <div className="text-xs text-gray-600">학습한 날</div>
+              </div>
+            </div>
           </div>
         </div>
 

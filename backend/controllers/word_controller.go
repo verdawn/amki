@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 	"amki-backend/models"
 	"amki-backend/database"
 	"amki-backend/services"
@@ -156,6 +157,17 @@ func GetWords(c *gin.Context) {
 	limitStr := c.DefaultQuery("limit", "20")
 	limit, _ := strconv.Atoi(limitStr)
 	
+	// Pagination parameters
+	pageStr := c.DefaultQuery("page", "1")
+	page, _ := strconv.Atoi(pageStr)
+	pageSizeStr := c.DefaultQuery("pageSize", "10")
+	pageSize, _ := strconv.Atoi(pageSizeStr)
+	
+	// Search/filter parameters
+	searchQuery := c.Query("search")
+	wordType := c.Query("wordType")
+	category := c.Query("category")
+	
 	if studyMode {
 		// Get words that are due for review using spaced repetition
 		spacedRepetition := services.NewSpacedRepetitionService()
@@ -187,19 +199,65 @@ func GetWords(c *gin.Context) {
 		return
 	}
 	
-	// Regular mode - get all user words
+	// Regular mode - get user words with pagination and filtering
+	// Build base query conditions
+	baseConditions := database.DB.Table("user_words").Where("user_words.user_id = ?", userID)
+	
+	// Apply search filter if provided
+	if searchQuery != "" {
+		baseConditions = baseConditions.Joins("JOIN words ON words.id = user_words.word_id").
+			Where("words.word LIKE ? OR words.korean_def LIKE ? OR words.english_def LIKE ?",
+				"%"+searchQuery+"%", "%"+searchQuery+"%", "%"+searchQuery+"%")
+	}
+	
+	// Apply word type filter if provided
+	if wordType != "" {
+		baseConditions = baseConditions.Joins("JOIN word_types ON word_types.word_id = user_words.word_id").
+			Where("word_types.type = ? AND word_types.is_primary = ?", wordType, true)
+	}
+	
+	// Apply category filter if provided
+	if category != "" {
+		baseConditions = baseConditions.Joins("JOIN word_metadata ON word_metadata.word_id = user_words.word_id").
+			Where("word_metadata.category = ?", category)
+	}
+	
+	// Clone for count query
+	countQuery := baseConditions.Session(&gorm.Session{})
+	
+	// Get total count for pagination
+	var totalCount int64
+	countQuery.Select("COUNT(DISTINCT user_words.id)").Count(&totalCount)
+	
+	// Calculate offset
+	offset := (page - 1) * pageSize
+	
+	// Clone for ID query
+	idQuery := baseConditions.Session(&gorm.Session{})
+	
+	// Get paginated results - only fetch IDs first
+	var userWordIDs []uint
+	idQuery.Select("DISTINCT user_words.id").
+		Limit(pageSize).
+		Offset(offset).
+		Pluck("user_words.id", &userWordIDs)
+	
+	// Now fetch the actual data with preloads
 	var userWords []models.UserWord
-	if err := database.DB.Where("user_id = ?", userID).
-		Preload("Word").
-		Preload("Word.Synonyms").
-		Preload("Word.Antonyms").
-		Preload("Word.Derivatives").
-		Find(&userWords).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch words"})
-		return
+	if len(userWordIDs) > 0 {
+		if err := database.DB.Where("id IN ?", userWordIDs).
+			Preload("Word").
+			Preload("Word.Synonyms").
+			Preload("Word.Antonyms").
+			Preload("Word.Derivatives").
+			Find(&userWords).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch words"})
+			return
+		}
 	}
 
-	var responses []WordResponse
+	// Initialize responses as empty array to ensure it's never nil
+	responses := []WordResponse{}
 	for _, userWord := range userWords {
 		responses = append(responses, WordResponse{
 			Word:         userWord.Word,
@@ -207,7 +265,14 @@ func GetWords(c *gin.Context) {
 		})
 	}
 
-	c.JSON(http.StatusOK, responses)
+	// Return paginated response with metadata
+	c.JSON(http.StatusOK, gin.H{
+		"words":      responses,
+		"total":      totalCount,
+		"page":       page,
+		"pageSize":   pageSize,
+		"totalPages": (totalCount + int64(pageSize) - 1) / int64(pageSize),
+	})
 }
 
 // GetWord returns a specific word by ID

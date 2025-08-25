@@ -56,16 +56,11 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
     if (token) {
       fetchDecks()
       fetchWords()
+      fetchPublicDecks() // Pre-fetch public decks when component loads
     } else {
       console.log('Token not available yet, skipping API calls')
     }
   }, [token])
-
-  useEffect(() => {
-    if (activeTab === 'public-decks') {
-      fetchPublicDecks()
-    }
-  }, [activeTab])
 
   const testConnectivity = async () => {
     try {
