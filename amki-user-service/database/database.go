@@ -2,10 +2,11 @@ package database
 
 import (
 	"log"
+	"os"
 	
-	"gorm.io/driver/sqlite"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	"amki-backend/models"
+	// "amki-backend/models" // temporarily commented out
 )
 
 var DB *gorm.DB
@@ -13,13 +14,20 @@ var DB *gorm.DB
 func InitDatabase() {
 	var err error
 	
-	// Connect to SQLite database
-	DB, err = gorm.Open(sqlite.Open("amki.db"), &gorm.Config{})
-	if err != nil {
-		log.Fatal("Failed to connect to database:", err)
+	// Get PostgreSQL connection string from environment
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "host=localhost port=5433 user=amki_user_service dbname=amki_main password=amki_user_service_2025 sslmode=disable TimeZone=Asia/Seoul"
 	}
 	
-	// Auto migrate all models
+	// Connect to PostgreSQL database
+	DB, err = gorm.Open(postgres.Open(dbURL), &gorm.Config{})
+	if err != nil {
+		log.Fatal("Failed to connect to PostgreSQL database:", err)
+	}
+	
+	// Auto migrate all models - temporarily disabled for PostgreSQL migration
+	/*
 	err = DB.AutoMigrate(
 		&models.User{},
 		&models.Word{},
@@ -37,6 +45,7 @@ func InitDatabase() {
 	if err != nil {
 		log.Fatal("Failed to auto migrate:", err)
 	}
+	*/
 	
 	log.Println("Database initialized successfully")
 }

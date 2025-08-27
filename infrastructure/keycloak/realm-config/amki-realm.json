@@ -1,0 +1,123 @@
+{
+  "realm": "amki",
+  "enabled": true,
+  "displayName": "AMKI Learning Platform",
+  "displayNameHtml": "<div class=\"kc-logo-text\"><span>AMKI Learning Platform</span></div>",
+  "loginTheme": "amki-custom",
+  "adminTheme": "base",
+  "accountTheme": "base",
+  "emailTheme": "base",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["en", "ko"],
+  "defaultLocale": "ko",
+  "accessTokenLifespan": 300,
+  "accessTokenLifespanForImplicitFlow": 300,
+  "ssoSessionIdleTimeout": 600,
+  "ssoSessionMaxLifespan": 3600,
+  "offlineSessionIdleTimeout": 2592000,
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "rememberMe": true,
+  "verifyEmail": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "maxFailureWaitSeconds": 900,
+  "minimumQuickLoginWaitSeconds": 60,
+  "waitIncrementSeconds": 60,
+  "quickLoginCheckMilliSeconds": 1000,
+  "maxDeltaTimeSeconds": 43200,
+  "failureFactor": 5,
+  "roles": {
+    "realm": [
+      {
+        "name": "user",
+        "description": "Basic user role"
+      },
+      {
+        "name": "premium-user",
+        "description": "Premium user with additional features"
+      },
+      {
+        "name": "customer-admin",
+        "description": "Customer organization administrator"
+      },
+      {
+        "name": "customer-manager",
+        "description": "Customer organization manager"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "amki-frontend",
+      "name": "AMKI Frontend Application",
+      "enabled": true,
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "http://localhost:8090/*",
+        "https://users.amki.app/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173",
+        "http://localhost:8090",
+        "https://users.amki.app"
+      ],
+      "protocolMappers": [
+        {
+          "name": "org-id-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "org_id",
+            "group.attribute": "org_id",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "roles-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "amki-user-api",
+      "name": "AMKI User Service API",
+      "enabled": true,
+      "bearerOnly": true,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "amki-customer-api",
+      "name": "AMKI Customer Service API",
+      "enabled": true,
+      "bearerOnly": true,
+      "serviceAccountsEnabled": false
+    }
+  ],
+  "groups": [
+    {
+      "name": "users",
+      "attributes": {
+        "org_id": ["default"]
+      }
+    }
+  ]
+}
