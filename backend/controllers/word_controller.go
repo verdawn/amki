@@ -2,6 +2,8 @@ package controllers
 
 import (
 	"fmt"
+	"log"
+	"math/rand"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,6 +15,21 @@ import (
 	"amki-backend/database"
 	"amki-backend/services"
 )
+
+// Helper functions for min/max
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func max(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
 
 type CreateWordRequest struct {
 	Word string `json:"word" binding:"required"`
@@ -572,9 +589,10 @@ type StudySessionResponse struct {
 
 // AnswerRequest represents the request structure for submitting an answer
 type AnswerRequest struct {
-	WordID    uint   `json:"word_id" binding:"required"`
-	IsCorrect bool   `json:"is_correct" binding:"required"`
-	StudyMode string `json:"study_mode" binding:"required,oneof=korean english"`
+	WordID           uint   `json:"word_id" binding:"required"`
+	Difficulty       string `json:"difficulty" binding:"required,oneof=unknown hard normal easy"`
+	StudyMode        string `json:"study_mode" binding:"required,oneof=korean english"`
+	ScheduleInterval int    `json:"schedule_interval" binding:"min=0"` // in minutes (optional, 0 means use default)
 }
 
 // GetStudySession returns words for a study session based on configuration
@@ -588,10 +606,14 @@ func GetStudySession(c *gin.Context) {
 	// Parse query parameters
 	decksParam := c.Query("decks")
 	limitStr := c.DefaultQuery("limit", "20")
+	newCardsLimitStr := c.DefaultQuery("new_cards_limit", "20")
+	reviewCardsLimitStr := c.DefaultQuery("review_cards_limit", "50")
 	extraPercentageStr := c.DefaultQuery("extra_percentage", "20")
 	extraDaysStr := c.DefaultQuery("extra_days", "3")
 
 	limit, _ := strconv.Atoi(limitStr)
+	newCardsLimit, _ := strconv.Atoi(newCardsLimitStr)
+	reviewCardsLimit, _ := strconv.Atoi(reviewCardsLimitStr)
 	extraPercentage, _ := strconv.Atoi(extraPercentageStr)
 	extraDays, _ := strconv.Atoi(extraDaysStr)
 
@@ -612,39 +634,168 @@ func GetStudySession(c *gin.Context) {
 	}
 
 	now := time.Now()
-	var words []models.Word
+	var allWords []models.Word
 	var userWords []models.UserWord
 	isExtraStudy := false
 
-	// First, get due words (normal study) using GORM for proper IN clause handling
+	log.Printf("🔍 Getting words for user %v, decks %v", userID, deckIDs)
+	log.Printf("📊 Limits - New: %d, Review: %d, Total: %d", newCardsLimit, reviewCardsLimit, limit)
+
+	// 1. Get short-term review cards (due now and scheduled within next 24 hours, unlimited)
+	var shortTermReviewWords []models.Word
+	oneDayFromNow := now.Add(24 * time.Hour)
 	if err := database.DB.Table("words w").
 		Select("DISTINCT w.*").
 		Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
 		Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.user_id = ?", userID).
-		Where("dw.deck_id IN ? AND (uw.next_review IS NULL OR uw.next_review <= ?)", deckIDs, now).
-		Order("CASE WHEN uw.next_review IS NULL THEN 0 ELSE 1 END, COALESCE(uw.familiarity, 0) ASC, uw.last_reviewed ASC").
-		Limit(limit).
-		Find(&words).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch words"})
-		return
+		Where("dw.deck_id IN ? AND uw.next_review IS NOT NULL AND uw.next_review > ? AND uw.next_review <= ? AND uw.review_count > 0", deckIDs, now, oneDayFromNow).
+		Order("uw.next_review ASC").
+		Find(&shortTermReviewWords).Error; err != nil {
+		log.Printf("❌ Error fetching short-term review words: %v", err)
+	}
+	log.Printf("📊 Found %d short-term review words", len(shortTermReviewWords))
+	allWords = append(allWords, shortTermReviewWords...)
+
+	// Calculate today's date range for daily limit check
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	todayEnd := todayStart.Add(24 * time.Hour)
+	
+	// Count how many NEW cards were studied today (cards with review_count > 0 that were last_reviewed today)
+	var studiedNewCardIDs []uint
+	database.DB.Model(&models.UserWord{}).
+		Select("word_id").
+		Where("user_id = ? AND review_count > 0 AND last_reviewed >= ? AND last_reviewed < ?", userID, todayStart, todayEnd).
+		Find(&studiedNewCardIDs)
+	
+	todayNewCardCount := len(studiedNewCardIDs)
+	remainingNewCards := newCardsLimit - todayNewCardCount
+	if remainingNewCards < 0 {
+		remainingNewCards = 0
+	}
+	log.Printf("📊 New cards studied today: %d, remaining: %d", todayNewCardCount, remainingNewCards)
+	
+	// 2. Get new cards (limited by daily quota) - cards with review_count = 0
+	var newWords []models.Word
+	if remainingNewCards > 0 {
+		query := database.DB.Table("words w").
+			Select("DISTINCT w.*").
+			Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
+			Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.user_id = ?", userID).
+			Where("dw.deck_id IN ? AND uw.review_count = 0", deckIDs)
+		
+		// Exclude already studied new cards today
+		if len(studiedNewCardIDs) > 0 {
+			query = query.Where("w.id NOT IN ?", studiedNewCardIDs)
+		}
+		
+		if err := query.Order("RANDOM()").
+			Limit(remainingNewCards).
+			Find(&newWords).Error; err != nil {
+			log.Printf("❌ Error fetching new words: %v", err)
+		}
+	}
+	log.Printf("📊 Found %d new words", len(newWords))
+	allWords = append(allWords, newWords...)
+
+	// Count how many review cards (not new, not short-term) were studied today
+	var todayReviewCardCount int64
+	database.DB.Model(&models.UserWord{}).
+		Where("user_id = ? AND last_reviewed >= ? AND last_reviewed < ? AND created_at < ?", 
+			userID, todayStart, todayEnd, todayStart).
+		Count(&todayReviewCardCount)
+	
+	remainingReviewCards := reviewCardsLimit - int(todayReviewCardCount)
+	if remainingReviewCards < 0 {
+		remainingReviewCards = 0
+	}
+	log.Printf("📊 Review cards studied today: %d, remaining: %d", todayReviewCardCount, remainingReviewCards)
+	
+	// 3. Get regular review cards (limited by daily quota, excluding short-term ones)
+	// Regular review cards are those scheduled more than 24 hours ago (not in short-term range)
+	var regularReviewWords []models.Word
+	if remainingReviewCards > 0 {
+		if err := database.DB.Table("words w").
+			Select("DISTINCT w.*").
+			Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
+			Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.user_id = ?", userID).
+			Where("dw.deck_id IN ? AND uw.next_review IS NOT NULL AND uw.next_review <= ? AND uw.review_count > 0 AND NOT (uw.next_review > ? AND uw.next_review <= ?)", 
+				deckIDs, now, now, oneDayFromNow).
+			Order("COALESCE(uw.familiarity, 0) ASC, uw.last_reviewed ASC").
+			Limit(remainingReviewCards).
+			Find(&regularReviewWords).Error; err != nil {
+			log.Printf("❌ Error fetching regular review words: %v", err)
+		}
+	}
+	log.Printf("📊 Found %d regular review words", len(regularReviewWords))
+	allWords = append(allWords, regularReviewWords...)
+
+	log.Printf("📊 Total words collected: %d", len(allWords))
+	
+	// Load relations for each word separately to avoid complex JOIN issues
+	if len(allWords) > 0 {
+		var wordIDs []uint
+		for _, word := range allWords {
+			wordIDs = append(wordIDs, word.ID)
+		}
+		
+		log.Printf("🔍 Loading relations for %d words", len(wordIDs))
+		
+		// Load synonyms
+		var synonyms []models.Synonym
+		if err := database.DB.Where("word_id IN ?", wordIDs).Find(&synonyms).Error; err == nil {
+			synonymMap := make(map[uint][]models.Synonym)
+			for _, syn := range synonyms {
+				synonymMap[syn.WordID] = append(synonymMap[syn.WordID], syn)
+			}
+			for i := range allWords {
+				allWords[i].Synonyms = synonymMap[allWords[i].ID]
+			}
+		}
+		
+		// Load antonyms
+		var antonyms []models.Antonym
+		if err := database.DB.Where("word_id IN ?", wordIDs).Find(&antonyms).Error; err == nil {
+			antonymMap := make(map[uint][]models.Antonym)
+			for _, ant := range antonyms {
+				antonymMap[ant.WordID] = append(antonymMap[ant.WordID], ant)
+			}
+			for i := range allWords {
+				allWords[i].Antonyms = antonymMap[allWords[i].ID]
+			}
+		}
+		
+		// Load derivatives
+		var derivatives []models.Derivative
+		if err := database.DB.Where("word_id IN ?", wordIDs).Find(&derivatives).Error; err == nil {
+			derivativeMap := make(map[uint][]models.Derivative)
+			for _, der := range derivatives {
+				derivativeMap[der.WordID] = append(derivativeMap[der.WordID], der)
+			}
+			for i := range allWords {
+				allWords[i].Derivatives = derivativeMap[allWords[i].ID]
+			}
+		}
+		
+		log.Printf("✅ Loaded words with relations")
 	}
 
 	// If we don't have enough words, try to get additional words within extraDays
-	if len(words) < limit {
+	if len(allWords) < limit {
 		isExtraStudy = true
-		extraLimit := int(float64(limit-len(words)) * float64(extraPercentage) / 100.0)
+		extraLimit := int(float64(limit-len(allWords)) * float64(extraPercentage) / 100.0)
 		if extraLimit > 0 {
 			futureDate := now.AddDate(0, 0, extraDays)
 			
 			var extraWords []models.Word
 			var existingWordIDs []uint
-			for _, word := range words {
+			for _, word := range allWords {
 				existingWordIDs = append(existingWordIDs, word.ID)
 			}
 			
-			// Use GORM query builder for extra words to properly handle IN clauses
+			// Get extra word IDs
+			var extraWordIDs []uint
 			query := database.DB.Table("words w").
-				Select("DISTINCT w.*").
+				Select("DISTINCT w.id").
 				Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
 				Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.user_id = ?", userID).
 				Where("dw.deck_id IN ? AND uw.next_review > ? AND uw.next_review <= ?", deckIDs, now, futureDate)
@@ -653,14 +804,21 @@ func GetStudySession(c *gin.Context) {
 				query = query.Where("w.id NOT IN ?", existingWordIDs)
 			}
 			
-			if err := query.Order("uw.next_review ASC").Limit(extraLimit).Find(&extraWords).Error; err == nil {
-				words = append(words, extraWords...)
+			if err := query.Order("uw.next_review ASC").Limit(extraLimit).Pluck("id", &extraWordIDs); err == nil && len(extraWordIDs) > 0 {
+				// Load extra words with all related data
+				if err := database.DB.Where("id IN ?", extraWordIDs).
+					Preload("Synonyms").
+					Preload("Antonyms").
+					Preload("Derivatives").
+					Find(&extraWords).Error; err == nil {
+					allWords = append(allWords, extraWords...)
+				}
 			}
 		}
 	}
 
 	// If still no words available
-	if len(words) == 0 {
+	if len(allWords) == 0 {
 		c.JSON(http.StatusOK, StudySessionResponse{
 			Words:        []WordResponse{},
 			IsExtraStudy: false,
@@ -670,12 +828,12 @@ func GetStudySession(c *gin.Context) {
 	}
 
 	// Get user progress for all words
-	var wordIDs []uint
-	for _, word := range words {
-		wordIDs = append(wordIDs, word.ID)
+	var allWordIDs []uint
+	for _, word := range allWords {
+		allWordIDs = append(allWordIDs, word.ID)
 	}
 
-	if err := database.DB.Where("user_id = ? AND word_id IN ?", userID, wordIDs).Find(&userWords).Error; err != nil {
+	if err := database.DB.Where("user_id = ? AND word_id IN ?", userID, allWordIDs).Find(&userWords).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch user progress"})
 		return
 	}
@@ -687,13 +845,18 @@ func GetStudySession(c *gin.Context) {
 	}
 
 	// Prepare response
-	wordResponses := make([]WordResponse, len(words))
-	for i, word := range words {
+	wordResponses := make([]WordResponse, len(allWords))
+	for i, word := range allWords {
 		wordResponses[i] = WordResponse{
 			Word:         word,
 			UserProgress: progressMap[word.ID],
 		}
 	}
+
+	// Shuffle the cards to randomize order (new, review, short-term cards mixed)
+	rand.Shuffle(len(wordResponses), func(i, j int) {
+		wordResponses[i], wordResponses[j] = wordResponses[j], wordResponses[i]
+	})
 
 	c.JSON(http.StatusOK, StudySessionResponse{
 		Words:        wordResponses,
@@ -719,8 +882,10 @@ func SubmitAnswer(c *gin.Context) {
 	var userWord models.UserWord
 	err := database.DB.Where("user_id = ? AND word_id = ?", userID, req.WordID).First(&userWord).Error
 	
+	isNewWord := false
 	if err == gorm.ErrRecordNotFound {
 		// Create new progress record
+		isNewWord = true
 		userWord = models.UserWord{
 			UserID:       userID.(uint),
 			WordID:       req.WordID,
@@ -733,15 +898,81 @@ func SubmitAnswer(c *gin.Context) {
 		return
 	}
 
-	// Update progress
+	// Update progress based on difficulty
 	userWord.ReviewCount++
-	if req.IsCorrect {
-		userWord.CorrectCount++
+	
+	// Calculate next review time based on difficulty and custom schedule
+	var nextReview time.Time
+	var intervalDays float64
+	
+	if req.ScheduleInterval > 0 {
+		// Use custom schedule interval
+		nextReview = time.Now().Add(time.Duration(req.ScheduleInterval) * time.Minute)
+		intervalDays = float64(req.ScheduleInterval) / (24 * 60) // Convert minutes to days
+	} else {
+		// Use difficulty-based default intervals
+		if isNewWord {
+			// New word scheduling - faster intervals for initial learning
+			switch req.Difficulty {
+			case "hard":
+				// Show again in 1 minute for new hard words
+				nextReview = time.Now().Add(1 * time.Minute)
+				intervalDays = 1.0 / (24 * 60) // ~0.0007 days
+				userWord.CorrectCount++
+			case "normal":
+				// Show again in 10 minutes for new normal words
+				nextReview = time.Now().Add(10 * time.Minute)
+				intervalDays = 10.0 / (24 * 60) // ~0.007 days
+				userWord.CorrectCount++
+			case "easy":
+				// Show again in 1 day for new easy words
+				nextReview = time.Now().Add(24 * time.Hour)
+				intervalDays = 1.0
+				userWord.CorrectCount++
+			}
+		} else {
+			// Review word scheduling - standard intervals
+			switch req.Difficulty {
+			case "unknown":
+				// Show again in 1 minute for completely unknown words
+				nextReview = time.Now().Add(1 * time.Minute)
+				intervalDays = 1.0 / (24 * 60) // ~0.0007 days
+			case "hard":
+				// Show again in 5 minutes for hard words
+				nextReview = time.Now().Add(5 * time.Minute)
+				intervalDays = 5.0 / (24 * 60) // ~0.003 days
+				userWord.CorrectCount++
+			case "normal":
+				// Show again in 1 day for normal difficulty
+				nextReview = time.Now().Add(24 * time.Hour)
+				intervalDays = 1.0
+				userWord.CorrectCount++
+			case "easy":
+				// Show again in 3 days for easy words
+				nextReview = time.Now().Add(72 * time.Hour)
+				intervalDays = 3.0
+				userWord.CorrectCount++
+			}
+		}
 	}
 
-	// Calculate next review using spaced repetition
-	spacedRepetition := services.NewSpacedRepetitionService()
-	spacedRepetition.CalculateNextReview(&userWord, req.IsCorrect)
+	// Update difficulty tracking based on answer
+	switch req.Difficulty {
+	case "unknown", "hard":
+		// Reset familiarity for difficult answers
+		if userWord.Familiarity > 0 {
+			userWord.Familiarity = max(0, userWord.Familiarity-1)
+		}
+	case "normal":
+		userWord.Familiarity = min(5, userWord.Familiarity+1)
+	case "easy":
+		userWord.Familiarity = min(5, userWord.Familiarity+2)
+	}
+
+	userWord.NextReview = &nextReview
+	userWord.IntervalDays = intervalDays
+	now := time.Now()
+	userWord.LastReviewed = &now  // Update LastReviewed to track today's study
 
 	// Save progress
 	if userWord.ID == 0 {
@@ -761,6 +992,7 @@ func SubmitAnswer(c *gin.Context) {
 		"next_review":    userWord.NextReview,
 		"familiarity":    userWord.Familiarity,
 		"interval_days":  userWord.IntervalDays,
+		"is_new_word":    isNewWord,
 	})
 }
 

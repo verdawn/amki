@@ -56,6 +56,7 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
   const [totalPages, setTotalPages] = useState(1)
   const [totalWords, setTotalWords] = useState(0)
   const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string>('')
   
   // Debounce timer ref
   const debounceTimer = useRef<number | null>(null)
@@ -82,7 +83,7 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
         params.append('category', filterCategory)
       }
       
-      const response = await fetch(`http://localhost:8081/api/words?${params.toString()}`, {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/words?${params.toString()}`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }

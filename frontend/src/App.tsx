@@ -26,7 +26,7 @@ function App() {
 
   const fetchProfile = async (authToken: string) => {
     try {
-      const response = await fetch('/api/profile', {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/profile`, {
         headers: {
           'Authorization': `Bearer ${authToken}`
         }
