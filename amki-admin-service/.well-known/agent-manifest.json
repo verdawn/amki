@@ -1,0 +1,31 @@
+{
+  "agent": "agent:be-admin",
+  "version": "1.0.0",
+  "owns": ["repo://amki-admin-service", "service://admin-api"],
+  "domain": "System administration backend services",
+  "interfaces": {
+    "openapi": "./openapi.yaml",
+    "audit-schema": "./audit/schema.sql",
+    "change-request-schema": "./.changes/schema.yaml"
+  },
+  "dependencies": ["agent:bff", "amki-shared"],
+  "contacts": ["agent:be-user", "agent:devops", "agent:secqa"],
+  "security": {
+    "no_bypass_rls": true,
+    "audit_all_actions": true,
+    "network_restricted": true,
+    "two_factor_required": true,
+    "dangerous_operation_protection": true
+  },
+  "database": {
+    "user": "amki_admin",
+    "permissions": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    "audit_table": "audit_events",
+    "immutable_logs": true
+  },
+  "runtime": {
+    "framework": "Go+Gin",
+    "port": 8082,
+    "health_endpoint": "/health"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "agent": "agent:be-user",
+  "version": "1.0.0",
+  "owns": ["repo://amki-user-service", "service://user-api"],
+  "domain": "User and customer organization backend services",
+  "interfaces": {
+    "openapi": "./openapi.yaml",
+    "database-schema": "./migrations/schema.sql",
+    "change-request-schema": "./.changes/schema.yaml"
+  },
+  "dependencies": ["agent:bff", "agent:llm", "amki-shared"],
+  "contacts": ["agent:be-admin", "agent:secqa"],
+  "security": {
+    "rls_required": true,
+    "org_context_injection": true,
+    "no_bypass_rls": true,
+    "jwt_validation": true
+  },
+  "database": {
+    "user": "amki_user",
+    "permissions": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    "rls_policies": ["users_isolation", "words_isolation", "decks_isolation"]
+  },
+  "runtime": {
+    "framework": "Go+Gin",
+    "port": 8081,
+    "health_endpoint": "/health"
+  }
+}

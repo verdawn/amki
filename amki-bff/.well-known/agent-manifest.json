@@ -1,0 +1,25 @@
+{
+  "agent": "agent:bff",
+  "version": "1.0.0",
+  "owns": ["repo://amki-bff", "service://bff"],
+  "domain": "Backend for Frontend - Session proxy and authentication",
+  "interfaces": {
+    "openapi": "./openapi.yaml",
+    "session-api": "./api/session.yaml",
+    "change-request-schema": "./.changes/schema.yaml"
+  },
+  "dependencies": ["agent:identity", "agent:be-user", "agent:be-admin"],
+  "contacts": ["agent:fe-user", "agent:fe-admin", "agent:secqa"],
+  "security": {
+    "token_proxy": true,
+    "httponly_cookies": true,
+    "csrf_protection": true,
+    "origin_validation": true,
+    "pkce_required": true
+  },
+  "runtime": {
+    "framework": "Go+Gin",
+    "port": 8080,
+    "health_endpoint": "/health"
+  }
+}

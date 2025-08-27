@@ -1,0 +1,32 @@
+{
+  "agent": "agent:llm",
+  "version": "1.0.0",
+  "owns": ["repo://amki-llm-service", "service://llm-api"],
+  "domain": "AI/ML services for content generation and processing",
+  "interfaces": {
+    "openapi": "./openapi.yaml",
+    "pii-rules": "./pii/detection-rules.yaml",
+    "change-request-schema": "./.changes/schema.yaml"
+  },
+  "dependencies": ["ollama", "chromadb", "redis"],
+  "contacts": ["agent:be-user", "agent:secqa"],
+  "security": {
+    "pii_detection": true,
+    "hard_block_on_pii": true,
+    "m2m_only": true,
+    "rate_limiting": true,
+    "content_filtering": true,
+    "masked_logging": true
+  },
+  "ai_config": {
+    "model": "gpt-oss:20b",
+    "max_tokens": 200,
+    "temperature": 0.7,
+    "cost_limit_daily": 50.0
+  },
+  "runtime": {
+    "framework": "Python+FastAPI",
+    "port": 8083,
+    "health_endpoint": "/health"
+  }
+}

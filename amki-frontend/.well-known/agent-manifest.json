@@ -1,0 +1,23 @@
+{
+  "agent": "agent:fe-user",
+  "version": "1.0.0",
+  "owns": ["repo://amki-frontend", "service://frontend-user"],
+  "domain": "End-user and customer manager frontend interface",
+  "interfaces": {
+    "routes": "./src/routes.tsx",
+    "api-client": "./src/api/client.ts",
+    "change-request-schema": "./.changes/schema.yaml"
+  },
+  "dependencies": ["agent:bff", "shared-components"],
+  "contacts": ["agent:bff", "agent:secqa"],
+  "security": {
+    "no_token_storage": true,
+    "bff_only": true,
+    "csrf_required": true
+  },
+  "build": {
+    "framework": "React+Vite+TypeScript",
+    "entry": "./src/main.tsx",
+    "dist": "./dist"
+  }
+}

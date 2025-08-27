@@ -1,0 +1,29 @@
+{
+  "agent": "agent:devops",
+  "version": "1.0.0",
+  "owns": ["repo://infrastructure", "service://keycloak", "service://postgres", "service://nginx"],
+  "domain": "Infrastructure, deployment, monitoring, and operations",
+  "interfaces": {
+    "docker-compose": "./docker-compose.yml",
+    "keycloak-config": "./keycloak/realm-exports/",
+    "nginx-config": "./nginx/conf.d/",
+    "change-request-schema": "./.changes/schema.yaml"
+  },
+  "dependencies": [],
+  "contacts": ["all-agents"],
+  "security": {
+    "network_isolation": true,
+    "tls_everywhere": true,
+    "ip_allowlists": true,
+    "secret_management": true,
+    "key_rotation": true
+  },
+  "infrastructure": {
+    "orchestration": "Docker Compose",
+    "proxy": "Nginx",
+    "monitoring": "Prometheus+Grafana",
+    "logging": "ELK Stack",
+    "backup_strategy": "automated_daily"
+  },
+  "environments": ["development", "staging", "production"]
+}

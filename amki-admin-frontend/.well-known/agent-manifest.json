@@ -1,0 +1,24 @@
+{
+  "agent": "agent:fe-admin",
+  "version": "1.0.0",
+  "owns": ["repo://amki-admin-frontend", "service://frontend-admin"],
+  "domain": "System administrator frontend interface",
+  "interfaces": {
+    "routes": "./src/admin-routes.tsx",
+    "api-client": "./src/api/admin-client.ts",
+    "change-request-schema": "./.changes/schema.yaml"
+  },
+  "dependencies": ["agent:bff", "agent:be-admin", "shared-components"],
+  "contacts": ["agent:devops", "agent:secqa"],
+  "security": {
+    "network_restricted": true,
+    "two_factor_required": true,
+    "session_timeout": 300,
+    "audit_required": true
+  },
+  "build": {
+    "framework": "React+Vite+TypeScript",
+    "entry": "./src/admin.tsx",
+    "dist": "./dist"
+  }
+}
