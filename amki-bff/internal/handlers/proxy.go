@@ -90,18 +90,21 @@ func (h *ProxyHandler) proxyRequest(c *gin.Context, targetURL string, isAdmin bo
 	}
 
 	// Add authentication header from session
-	// TODO: Convert session to JWT for backend services
-	sessionID := c.GetString("session_id")
-	if sessionID != "" {
-		// For now, pass session ID as custom header
-		req.Header.Set("X-Session-ID", sessionID)
+	accessToken := c.GetString("access_token")
+	if accessToken != "" {
+		// Pass JWT access token to backend service
+		req.Header.Set("Authorization", "Bearer "+accessToken)
 	}
 
-	if isAdmin {
-		adminSessionID := c.GetString("admin_session_id")
-		if adminSessionID != "" {
-			req.Header.Set("X-Admin-Session-ID", adminSessionID)
-		}
+	// Add user context headers for backend services
+	if userID := c.GetString("user_id"); userID != "" {
+		req.Header.Set("X-User-ID", userID)
+	}
+	if orgID := c.GetString("org_id"); orgID != "" {
+		req.Header.Set("X-Org-ID", orgID)
+	}
+	if username := c.GetString("username"); username != "" {
+		req.Header.Set("X-Username", username)
 	}
 
 	// Make request

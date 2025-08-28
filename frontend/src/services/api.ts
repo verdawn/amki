@@ -1,5 +1,6 @@
 // Base API configuration and utilities
 const API_BASE_URL = import.meta.env.VITE_API_URL || ''
+console.log('API_BASE_URL:', API_BASE_URL)
 
 export interface RequestOptions extends RequestInit {
   token?: string
@@ -49,15 +50,25 @@ class ApiClient {
     const { token, headers, ...restOptions } = options
     
     const url = this.buildURL(endpoint, params)
+    console.log('API request to:', url)
     
-    const response = await fetch(url, {
-      ...restOptions,
-      headers: {
-        ...this.defaultHeaders,
-        ...this.getAuthHeaders(token),
-        ...headers,
-      },
-    })
+    let response: Response
+    try {
+      response = await fetch(url, {
+        ...restOptions,
+        credentials: 'include', // Include cookies for session-based authentication
+        headers: {
+          ...this.defaultHeaders,
+          ...this.getAuthHeaders(token),
+          ...headers,
+        },
+      })
+      
+      console.log('API response status:', response.status)
+    } catch (fetchError) {
+      console.error('Fetch error:', fetchError)
+      throw fetchError
+    }
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'Request failed' }))
@@ -119,6 +130,7 @@ class ApiClient {
     const response = await fetch(`${this.baseURL}${endpoint}`, {
       ...restOptions,
       method: 'POST',
+      credentials: 'include', // Include cookies for session-based authentication
       headers: {
         ...this.getAuthHeaders(token),
         ...headers,

@@ -1,46 +1,317 @@
 package handlers
 
 import (
+	"fmt"
+	"log"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"amki-bff/internal/csrf"
 	"amki-bff/internal/middleware"
+	"amki-bff/internal/session"
+	"amki-bff/pkg/keycloak"
 )
 
 type SessionHandler struct {
-	// TODO: Add Keycloak client, Redis client
+	keycloakClient *keycloak.Client
+	sessionManager *session.Manager
 }
 
 func NewSessionHandler() *SessionHandler {
-	return &SessionHandler{}
+	return &SessionHandler{
+		keycloakClient: keycloak.NewClient(),
+		sessionManager: middleware.GetSessionManager(),
+	}
 }
 
 func (h *SessionHandler) Login(c *gin.Context) {
-	// TODO: Implement PKCE flow with Keycloak
-	// For now, return stub response
+	// Generate PKCE parameters
+	pkceData, err := keycloak.GeneratePKCE()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate PKCE parameters"})
+		return
+	}
+	
+	// Create a temporary session to store PKCE data
+	
+	// Create temporary session with PKCE data
+	tempSession, err := h.sessionManager.CreateSession("", "", "", "", nil, "", "", "", nil)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create session"})
+		return
+	}
+	
+	// Store PKCE data in session
+	err = h.sessionManager.StorePKCEData(tempSession.SessionID, pkceData.CodeVerifier, pkceData.State)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store PKCE data"})
+		return
+	}
+	
+	// Set state cookie for validation
+	// Use SameSiteLaxMode to allow cookie on redirect from Keycloak
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(
+		"oauth_state",
+		tempSession.SessionID,
+		600, // 10 minutes
+		"/",
+		"",
+		false,  // Secure - set to false for HTTP development
+		true,   // HttpOnly
+	)
+	
+	// Get Keycloak authorization URL
+	authURL := h.keycloakClient.GetAuthorizationURL(pkceData)
 	
 	c.JSON(http.StatusOK, gin.H{
-		"message": "Login initiated - redirect to Keycloak",
-		"redirect_url": "/auth/realms/amki/protocol/openid_connect/auth?client_id=amki-bff&response_type=code&scope=openid&redirect_uri=http://localhost:8080/api/session/callback",
+		"message": "Login initiated",
+		"redirect_url": authURL,
 	})
 }
 
 func (h *SessionHandler) Callback(c *gin.Context) {
-	// TODO: Handle OAuth callback, exchange code for tokens
+	// Get authorization code and state from callback
 	code := c.Query("code")
+	state := c.Query("state")
+	errorParam := c.Query("error")
+	
+	codeSnippet := code
+	if len(code) > 10 {
+		codeSnippet = code[:10] + "..."
+	}
+	log.Printf("Callback received - code: %s, state: %s, error: %s", codeSnippet, state, errorParam)
+	
+	if errorParam != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("OAuth error: %s", errorParam)})
+		return
+	}
+	
 	if code == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "missing authorization code"})
 		return
 	}
-
-	// Stub: Create session cookie
-	sessionID := "stub-session-" + code
 	
-	// Set HttpOnly session cookie
+	// Get state from cookie
+	stateSessionID, err := c.Cookie("oauth_state")
+	if err != nil {
+		log.Printf("Missing state cookie: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing state cookie"})
+		return
+	}
+	
+	log.Printf("State cookie value: %s", stateSessionID)
+	
+	// Retrieve PKCE data using state
+	codeVerifier, expectedState, err := h.sessionManager.GetPKCEData(stateSessionID)
+	if err != nil {
+		log.Printf("Failed to get PKCE data for session %s: %v", stateSessionID, err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid state"})
+		return
+	}
+	
+	log.Printf("Expected state: %s, Received state: %s", expectedState, state)
+	
+	// Validate state parameter
+	if state != expectedState {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "state mismatch"})
+		return
+	}
+	
+	// Exchange authorization code for tokens
+	tokenResp, err := h.keycloakClient.ExchangeCodeForTokens(code, codeVerifier)
+	if err != nil {
+		log.Printf("Token exchange failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to exchange code for tokens"})
+		return
+	}
+	
+	// Validate and extract claims from ID token
+	claims, err := h.keycloakClient.ValidateIDToken(tokenResp.IdToken)
+	if err != nil {
+		log.Printf("ID token validation failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "invalid ID token"})
+		return
+	}
+	
+	// Extract user information from claims
+	userID, _ := claims["sub"].(string)
+	username, _ := claims["preferred_username"].(string)
+	email, _ := claims["email"].(string)
+	orgID, _ := claims["org_id"].(string)
+	
+	// Extract roles (assuming they're in resource_access or realm_access)
+	var roles []string
+	if realmAccess, ok := claims["realm_access"].(map[string]interface{}); ok {
+		if realmRoles, ok := realmAccess["roles"].([]interface{}); ok {
+			for _, role := range realmRoles {
+				if roleStr, ok := role.(string); ok {
+					roles = append(roles, roleStr)
+				}
+			}
+		}
+	}
+	
+	// Create actual user session
+	userSession, err := h.sessionManager.CreateSession(
+		userID, username, email, orgID, roles,
+		tokenResp.AccessToken, tokenResp.RefreshToken, tokenResp.IdToken,
+		claims,
+	)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create session"})
+		return
+	}
+	
+	// Clean up temporary state session
+	h.sessionManager.DeleteSession(stateSessionID)
+	
+	// Clear state cookie
+	c.SetCookie("oauth_state", "", -1, "/", "", true, true)
+	
+	// Set session cookie
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(
+		"session_id",
+		userSession.SessionID,
+		3600, // 1 hour
+		"/",
+		"",
+		false,  // Secure - set to false for HTTP development
+		true,   // HttpOnly
+	)
+	
+	// Set CSRF tokens
+	if err := setCSRFTokens(c); err != nil {
+		log.Printf("Failed to set CSRF tokens: %v", err)
+	}
+	
+	// Redirect back to frontend after successful authentication
+	frontendURL := "http://192.168.0.202:5173"
+	c.Redirect(http.StatusFound, frontendURL)
+}
+
+func (h *SessionHandler) Refresh(c *gin.Context) {
+	// Get session ID from cookie
+	sessionID, err := c.Cookie("session_id")
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no session cookie"})
+		return
+	}
+	
+	// Get current session
+	currentSession, exists := h.sessionManager.GetSession(sessionID)
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid session"})
+		return
+	}
+	
+	// Refresh tokens with Keycloak
+	newTokens, err := h.keycloakClient.RefreshTokens(currentSession.RefreshToken)
+	if err != nil {
+		log.Printf("Token refresh failed: %v", err)
+		// If refresh fails, session is invalid - delete it
+		h.sessionManager.DeleteSession(sessionID)
+		c.SetCookie("session_id", "", -1, "/", "", true, true)
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "failed to refresh tokens"})
+		return
+	}
+	
+	// Update session with new tokens
+	err = h.sessionManager.UpdateSessionTokens(
+		sessionID,
+		newTokens.AccessToken,
+		newTokens.RefreshToken,
+		newTokens.IdToken,
+		newTokens.ExpiresIn,
+	)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update session"})
+		return
+	}
+	
+	// Extend session cookie
+	c.SetSameSite(http.SameSiteStrictMode)
 	c.SetCookie(
 		"session_id",
 		sessionID,
+		newTokens.ExpiresIn, // Use token expiration
+		"/",
+		"",
+		true,  // Secure
+		true,  // HttpOnly
+	)
+	
+	// Refresh CSRF tokens
+	if err := setCSRFTokens(c); err != nil {
+		log.Printf("Failed to refresh CSRF tokens: %v", err)
+	}
+	
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Session refreshed",
+		"expires_at": currentSession.ExpiresAt.Unix(),
+	})
+}
+
+func (h *SessionHandler) Logout(c *gin.Context) {
+	// Get session ID from cookie
+	sessionID, err := c.Cookie("session_id")
+	if err != nil {
+		// No session to logout, but still clear cookies
+		h.clearAllCookies(c)
+		c.JSON(http.StatusOK, gin.H{"message": "Logged out"})
+		return
+	}
+	
+	// Get current session for refresh token
+	currentSession, exists := h.sessionManager.GetSession(sessionID)
+	if exists && currentSession.RefreshToken != "" {
+		// Logout from Keycloak (best effort)
+		err := h.keycloakClient.LogoutUser(currentSession.RefreshToken)
+		if err != nil {
+			log.Printf("Keycloak logout failed (continuing): %v", err)
+		}
+	}
+	
+	// Delete BFF session
+	h.sessionManager.DeleteSession(sessionID)
+	
+	// Clear all cookies
+	h.clearAllCookies(c)
+	
+	c.JSON(http.StatusOK, gin.H{"message": "Logged out"})
+}
+
+// Helper function to clear all authentication cookies
+func (h *SessionHandler) clearAllCookies(c *gin.Context) {
+	cookiesToClear := []string{"session_id", "csrf_token", "oauth_state"}
+	
+	for _, cookieName := range cookiesToClear {
+		c.SetCookie(
+			cookieName,
+			"",
+			-1, // Expire immediately
+			"/",
+			"",
+			true,  // Secure
+			true,  // HttpOnly
+		)
+	}
+}
+
+// setCSRFTokens generates and sets CSRF tokens for double submit pattern
+func setCSRFTokens(c *gin.Context) error {
+	cookieToken, headerToken, err := csrf.GenerateDoubleSubmitToken()
+	if err != nil {
+		return err
+	}
+	
+	// Set CSRF cookie (HttpOnly for security)
+	c.SetSameSite(http.SameSiteStrictMode)
+	c.SetCookie(
+		"csrf_token",
+		cookieToken,
 		3600, // 1 hour
 		"/",
 		"",
@@ -48,77 +319,77 @@ func (h *SessionHandler) Callback(c *gin.Context) {
 		true,  // HttpOnly
 	)
 	
-	// Set CSRF token
-	csrfToken := middleware.GetCSRFToken(sessionID)
-	c.Header("X-CSRF-Token", csrfToken)
-
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Session established",
-		"csrf_token": csrfToken,
-	})
-}
-
-func (h *SessionHandler) Refresh(c *gin.Context) {
-	// TODO: Implement token refresh with rotation
-	sessionID, err := c.Cookie("session_id")
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "no session"})
-		return
-	}
-
-	// Stub: Extend session
-	c.SetCookie(
-		"session_id",
-		sessionID,
-		3600, // Extend by 1 hour
-		"/",
-		"",
-		true,  // Secure
-		true,  // HttpOnly
-	)
-
-	// Generate new CSRF token
-	csrfToken := middleware.GetCSRFToken(sessionID)
-	c.Header("X-CSRF-Token", csrfToken)
-
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Session refreshed",
-		"csrf_token": csrfToken,
-	})
-}
-
-func (h *SessionHandler) Logout(c *gin.Context) {
-	// TODO: Implement dual logout (Keycloak + BFF session)
+	// Set CSRF header for client to read
+	c.Header("X-CSRF-Token", headerToken)
 	
-	// Clear session cookie
-	c.SetCookie(
-		"session_id",
-		"",
-		-1, // Expire immediately
-		"/",
-		"",
-		true,  // Secure
-		true,  // HttpOnly
-	)
-
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Logged out",
-	})
+	return nil
 }
 
 func (h *SessionHandler) Status(c *gin.Context) {
+	// Get session ID from cookie
 	sessionID, err := c.Cookie("session_id")
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{
-			"authenticated": false,
-		})
+		c.JSON(http.StatusOK, gin.H{"authenticated": false})
 		return
 	}
-
-	// TODO: Validate session with Redis/database
+	
+	// Validate session
+	currentSession, exists := h.sessionManager.GetSession(sessionID)
+	if !exists {
+		c.JSON(http.StatusOK, gin.H{"authenticated": false})
+		return
+	}
+	
+	// Check if token is close to expiry (refresh if < 5 minutes left)
+	if time.Until(currentSession.ExpiresAt) < 5*time.Minute {
+		// Try to refresh tokens automatically
+		newTokens, err := h.keycloakClient.RefreshTokens(currentSession.RefreshToken)
+		if err != nil {
+			// Refresh failed, session is invalid
+			h.sessionManager.DeleteSession(sessionID)
+			h.clearAllCookies(c)
+			c.JSON(http.StatusOK, gin.H{"authenticated": false})
+			return
+		}
+		
+		// Update session with new tokens
+		h.sessionManager.UpdateSessionTokens(
+			sessionID,
+			newTokens.AccessToken,
+			newTokens.RefreshToken,
+			newTokens.IdToken,
+			newTokens.ExpiresIn,
+		)
+		
+		// Update cookie expiration
+		c.SetSameSite(http.SameSiteStrictMode)
+		c.SetCookie(
+			"session_id",
+			sessionID,
+			newTokens.ExpiresIn,
+			"/",
+			"",
+			true,  // Secure
+			true,  // HttpOnly
+		)
+		
+		// Refresh CSRF tokens
+		setCSRFTokens(c)
+		
+		// Update session reference
+		currentSession, _ = h.sessionManager.GetSession(sessionID)
+	}
+	
 	c.JSON(http.StatusOK, gin.H{
 		"authenticated": true,
-		"session_id": sessionID,
-		"expires_at": time.Now().Add(time.Hour).Unix(),
+		"user": gin.H{
+			"id": currentSession.UserID,
+			"username": currentSession.Username,
+			"email": currentSession.Email,
+			"org_id": currentSession.OrgID,
+			"roles": currentSession.Roles,
+		},
+		"expires_at": currentSession.ExpiresAt.Unix(),
+		"last_activity": currentSession.LastActivity.Unix(),
 	})
 }

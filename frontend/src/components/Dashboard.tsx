@@ -9,14 +9,13 @@ import WelcomePage from './WelcomePage'
 import ProfileSettings from './ProfileSettings'
 
 interface User {
-  id: number
+  id: string
   username: string
   email: string
 }
 
 interface DashboardProps {
   user: User
-  token: string
   onLogout: () => void
   onUserUpdate?: (user: User) => void
 }
@@ -24,7 +23,7 @@ interface DashboardProps {
 type ActiveTab = 'welcome' | 'words' | 'decks' | 'study' | 'diagnosis' | 'profile'
 type DiagnosisMode = 'menu' | 'analytics' | 'weakness' | 'performance'
 
-const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpdate }) => {
+const Dashboard: React.FC<DashboardProps> = ({ user, onLogout, onUserUpdate }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('welcome')
   const [diagnosisMode, setDiagnosisMode] = useState<DiagnosisMode>('menu')
 
@@ -61,14 +60,14 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
         {activeTab === 'welcome' && (
           <WelcomePage
             user={user}
-            token={token}
+            token=""
             onContinue={() => setActiveTab('study')}
           />
         )}
-        {activeTab === 'words' && <WordManager token={token} />}
-        {activeTab === 'decks' && <DeckManager token={token} />}
+        {activeTab === 'words' && <WordManager token="" />}
+        {activeTab === 'decks' && <DeckManager token="" />}
         {activeTab === 'study' && (
-          <StudySession token={token} />
+          <StudySession token="" />
         )}
         {activeTab === 'diagnosis' && (
           <>
@@ -168,7 +167,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
                   </button>
                 </div>
                 <div className="flex-1 overflow-hidden">
-                  <LearningDashboard token={token} />
+                  <LearningDashboard token="" />
                 </div>
               </div>
             )}
@@ -187,7 +186,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
                   </button>
                 </div>
                 <div className="flex-1 overflow-hidden">
-                  <WeaknessAnalysis token={token} />
+                  <WeaknessAnalysis token="" />
                 </div>
               </div>
             )}
@@ -206,7 +205,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
                   </button>
                 </div>
                 <div className="flex-1 overflow-hidden">
-                  <PerformanceDashboard token={token} />
+                  <PerformanceDashboard token="" />
                 </div>
               </div>
             )}
@@ -215,7 +214,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
         {activeTab === 'profile' && (
           <ProfileSettings 
             user={user}
-            token={token} 
+            token="" 
             onUserUpdate={onUserUpdate || (() => {})}
           />
         )}

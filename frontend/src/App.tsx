@@ -1,71 +1,63 @@
 import { useState, useEffect } from 'react'
-import Login from './components/Login'
+import SimpleLogin from './components/SimpleLogin'
 import Dashboard from './components/Dashboard'
+import { authService } from './services/authService'
 
 interface User {
-  id: number
+  id: string
   username: string
   email: string
 }
 
 function App() {
   const [user, setUser] = useState<User | null>(null)
-  const [token, setToken] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // Check for saved token on app start
-    const savedToken = localStorage.getItem('amki_token')
-    if (savedToken) {
-      setToken(savedToken)
-      fetchProfile(savedToken)
-    } else {
-      setLoading(false)
-    }
+    // Check for existing session on app start
+    checkSession()
   }, [])
 
-  const fetchProfile = async (authToken: string) => {
+  const checkSession = async () => {
+    console.log('Checking session...')
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/profile`, {
-        headers: {
-          'Authorization': `Bearer ${authToken}`
-        }
-      })
-      
-      if (response.ok) {
-        const userData = await response.json()
-        setUser(userData)
+      const sessionStatus = await authService.checkSession()
+      console.log('Session status:', sessionStatus)
+      if (sessionStatus.authenticated && sessionStatus.user) {
+        console.log('User authenticated:', sessionStatus.user)
+        setUser(sessionStatus.user)
       } else {
-        // Token might be invalid, clear it
-        localStorage.removeItem('amki_token')
-        setToken(null)
+        console.log('No active session')
       }
     } catch (error) {
-      console.error('Failed to fetch profile:', error)
-      localStorage.removeItem('amki_token')
-      setToken(null)
+      console.error('Failed to check session:', error)
     } finally {
+      console.log('Setting loading to false')
       setLoading(false)
     }
   }
 
-  const handleLogin = (authToken: string, userData: User) => {
-    setToken(authToken)
+  const handleLogin = (userData: User) => {
     setUser(userData)
-    localStorage.setItem('amki_token', authToken)
   }
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await authService.logout()
+    } catch (error) {
+      console.error('Logout failed:', error)
+    }
     setUser(null)
-    setToken(null)
-    localStorage.removeItem('amki_token')
   }
 
   const handleUserUpdate = (updatedUser: User) => {
     setUser(updatedUser)
   }
 
+  console.log('App render - loading:', loading, 'user:', user)
+
   if (loading) {
+    console.log('Rendering loading screen')
     return (
       <div className="h-screen bg-white flex items-center justify-center overflow-hidden">
         <div className="text-lg">로딩 중...</div>
@@ -73,11 +65,13 @@ function App() {
     )
   }
 
-  if (!user || !token) {
-    return <Login onLogin={handleLogin} />
+  if (!user) {
+    console.log('Rendering login screen')
+    return <SimpleLogin onLogin={handleLogin} />
   }
 
-  return <Dashboard user={user} token={token} onLogout={handleLogout} onUserUpdate={handleUserUpdate} />
+  console.log('Rendering dashboard')
+  return <Dashboard user={user} onLogout={handleLogout} onUserUpdate={handleUserUpdate} />
 }
 
 export default App

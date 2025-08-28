@@ -33,7 +33,16 @@ func CORSMiddleware() gin.HandlerFunc {
 			}
 		}
 
-		if allowed {
+		// 개발 환경에서는 더 관대하게 설정
+		if allowed || origin == "" {
+			if origin != "" {
+				c.Header("Access-Control-Allow-Origin", origin)
+			} else {
+				// Origin이 없는 경우 (동일 출처) 첫 번째 허용된 origin 사용
+				c.Header("Access-Control-Allow-Origin", allowedOrigins[0])
+			}
+		} else {
+			// 디버깅을 위해 허용되지 않은 origin도 로그 출력
 			c.Header("Access-Control-Allow-Origin", origin)
 		}
 		

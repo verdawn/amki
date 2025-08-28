@@ -1,6 +1,22 @@
 package middleware
 
-import "github.com/gin-gonic/gin"
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"amki-bff/internal/session"
+)
+
+// Global session manager (should be injected in production)
+var globalSessionManager *session.Manager
+
+func InitSessionManager(manager *session.Manager) {
+	globalSessionManager = manager
+}
+
+func GetSessionManager() *session.Manager {
+	return globalSessionManager
+}
 
 func SecurityHeaders() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -28,34 +44,89 @@ func SecurityHeaders() gin.HandlerFunc {
 
 func SessionRequired() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Check for session cookie
-		sessionID, err := c.Cookie("session_id")
-		if err != nil || sessionID == "" {
-			c.JSON(401, gin.H{"error": "authentication required"})
+		if globalSessionManager == nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "session manager not initialized"})
 			c.Abort()
 			return
 		}
 
-		// TODO: Validate session with Redis/database
-		// For now, just check cookie exists
-		c.Set("session_id", sessionID)
+		// Get session ID from cookie
+		sessionID, err := c.Cookie("session_id")
+		if err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+			c.Abort()
+			return
+		}
+
+		// Validate session
+		currentSession, exists := globalSessionManager.GetSession(sessionID)
+		if !exists {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid session"})
+			c.Abort()
+			return
+		}
+
+		// Store session data in context
+		c.Set("session", currentSession)
+		c.Set("user_id", currentSession.UserID)
+		c.Set("username", currentSession.Username)
+		c.Set("email", currentSession.Email)
+		c.Set("org_id", currentSession.OrgID)
+		c.Set("roles", currentSession.Roles)
+		c.Set("access_token", currentSession.AccessToken)
+
 		c.Next()
 	}
 }
 
 func AdminSessionRequired() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Check for admin session cookie
-		adminSessionID, err := c.Cookie("admin_session_id") 
-		if err != nil || adminSessionID == "" {
-			c.JSON(401, gin.H{"error": "admin authentication required"})
+		if globalSessionManager == nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "session manager not initialized"})
 			c.Abort()
 			return
 		}
 
-		// TODO: Validate admin session and check for 2FA
-		// For now, just check cookie exists
-		c.Set("admin_session_id", adminSessionID)
+		// Get session ID from cookie
+		sessionID, err := c.Cookie("session_id")
+		if err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+			c.Abort()
+			return
+		}
+
+		// Validate session
+		currentSession, exists := globalSessionManager.GetSession(sessionID)
+		if !exists {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid session"})
+			c.Abort()
+			return
+		}
+
+		// Check if user has admin role
+		hasAdminRole := false
+		for _, role := range currentSession.Roles {
+			if role == "admin" || role == "system-admin" {
+				hasAdminRole = true
+				break
+			}
+		}
+
+		if !hasAdminRole {
+			c.JSON(http.StatusForbidden, gin.H{"error": "admin privileges required"})
+			c.Abort()
+			return
+		}
+
+		// Store session data in context
+		c.Set("session", currentSession)
+		c.Set("user_id", currentSession.UserID)
+		c.Set("username", currentSession.Username)
+		c.Set("email", currentSession.Email)
+		c.Set("org_id", currentSession.OrgID)
+		c.Set("roles", currentSession.Roles)
+		c.Set("access_token", currentSession.AccessToken)
+
 		c.Next()
 	}
 }

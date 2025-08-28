@@ -29,6 +29,13 @@ func CSRFMiddleware() gin.HandlerFunc {
 			return
 		}
 
+		// Skip CSRF for authentication endpoints
+		path := c.Request.URL.Path
+		if path == "/api/session/login" || path == "/api/session/callback" {
+			c.Next()
+			return
+		}
+
 		// Get session ID from cookie
 		sessionCookie, err := c.Cookie("session_id")
 		if err != nil {

@@ -8,9 +8,15 @@ import (
 	"github.com/gin-gonic/gin"
 	"amki-bff/internal/handlers"
 	"amki-bff/internal/middleware"
+	"amki-bff/internal/session"
 )
 
 func main() {
+	// Initialize session manager
+	sessionManager := session.NewManager()
+	sessionManager.StartCleanupGoroutine()
+	middleware.InitSessionManager(sessionManager)
+	
 	r := gin.Default()
 
 	// Trust proxies (for production behind reverse proxy)
@@ -33,15 +39,15 @@ func main() {
 		})
 	})
 
-	// Session management routes
+	// Session management routes (no middleware needed)
 	sessionHandler := handlers.NewSessionHandler()
-	session := r.Group("/api/session")
+	sessionRoutes := r.Group("/api/session")
 	{
-		session.POST("/login", sessionHandler.Login)
-		session.GET("/callback", sessionHandler.Callback) 
-		session.POST("/refresh", sessionHandler.Refresh)
-		session.POST("/logout", sessionHandler.Logout)
-		session.GET("/status", sessionHandler.Status)
+		sessionRoutes.POST("/login", sessionHandler.Login)
+		sessionRoutes.GET("/callback", sessionHandler.Callback) 
+		sessionRoutes.POST("/refresh", sessionHandler.Refresh)
+		sessionRoutes.POST("/logout", sessionHandler.Logout)
+		sessionRoutes.GET("/status", sessionHandler.Status)
 	}
 
 	// Proxy routes to backend services
@@ -52,9 +58,13 @@ func main() {
 	api.Use(middleware.SessionRequired())
 	{
 		api.Any("/profile", proxyHandler.ProxyToUserService)
+		api.Any("/words", proxyHandler.ProxyToUserService)
 		api.Any("/words/*path", proxyHandler.ProxyToUserService)
+		api.Any("/decks", proxyHandler.ProxyToUserService)
 		api.Any("/decks/*path", proxyHandler.ProxyToUserService) 
+		api.Any("/study", proxyHandler.ProxyToUserService)
 		api.Any("/study/*path", proxyHandler.ProxyToUserService)
+		api.Any("/analytics/*path", proxyHandler.ProxyToUserService)
 	}
 
 	// Admin service proxy (with admin session validation)

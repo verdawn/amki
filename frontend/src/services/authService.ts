@@ -11,15 +11,30 @@ class AuthService {
     })
   }
 
-  async login(username: string, password: string): Promise<AuthResponse> {
-    return apiClient.post<AuthResponse>('/auth/login', {
-      username,
-      password,
-    })
+  async login(username: string, password: string): Promise<{ redirect_url: string }> {
+    // BFF PKCE flow - initiate login
+    console.log('Getting redirect URL from BFF...')
+    const response = await apiClient.post<{ redirect_url: string }>('/api/session/login', {})
+    console.log('BFF response:', response)
+    console.log('Redirect URL:', response.redirect_url)
+    
+    if (response.redirect_url) {
+      console.log('Redirecting to:', response.redirect_url)
+      window.location.href = response.redirect_url
+    } else {
+      console.error('No redirect URL received from BFF')
+    }
+    
+    return response
   }
 
-  async getProfile(token: string): Promise<User> {
-    return apiClient.get<User>('/api/profile', undefined, { token })
+  async getProfile(): Promise<User> {
+    // Check session status first
+    const sessionStatus = await apiClient.get('/api/session/status')
+    if (!sessionStatus.authenticated) {
+      throw new Error('Not authenticated')
+    }
+    return sessionStatus.user
   }
 
   // Admin authentication
@@ -43,24 +58,34 @@ class AuthService {
     return apiClient.get<Admin>('/admin/api/profile', undefined, { token })
   }
 
-  // Token management
-  saveToken(token: string, isAdmin: boolean = false): void {
-    const key = isAdmin ? 'adminToken' : 'token'
-    localStorage.setItem(key, token)
+  // Session management (cookie-based)
+  async logout(): Promise<void> {
+    try {
+      await apiClient.post('/api/session/logout', {})
+    } catch (error) {
+      console.warn('Logout request failed, clearing local state anyway')
+    }
   }
 
-  getToken(isAdmin: boolean = false): string | null {
-    const key = isAdmin ? 'adminToken' : 'token'
-    return localStorage.getItem(key)
+  async isAuthenticated(): Promise<boolean> {
+    try {
+      const sessionStatus = await apiClient.get('/api/session/status')
+      return sessionStatus.authenticated
+    } catch (error) {
+      return false
+    }
   }
 
-  removeToken(isAdmin: boolean = false): void {
-    const key = isAdmin ? 'adminToken' : 'token'
-    localStorage.removeItem(key)
-  }
-
-  isAuthenticated(isAdmin: boolean = false): boolean {
-    return !!this.getToken(isAdmin)
+  async checkSession(): Promise<{ authenticated: boolean; user?: User }> {
+    try {
+      console.log('Making request to /api/session/status')
+      const sessionStatus = await apiClient.get('/api/session/status')
+      console.log('API response:', sessionStatus)
+      return sessionStatus
+    } catch (error) {
+      console.error('checkSession API error:', error)
+      return { authenticated: false }
+    }
   }
 }
 
