@@ -15,20 +15,8 @@ func main() {
 	
 	r := gin.Default()
 	
-	// CORS middleware for external access
-	r.Use(func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", "*")
-		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
-		c.Header("Access-Control-Allow-Credentials", "true")
-		
-		if c.Request.Method == "OPTIONS" {
-			c.AbortWithStatus(204)
-			return
-		}
-		
-		c.Next()
-	})
+	// User service는 BFF를 통해서만 접근하므로 CORS 불필요
+	// CORS는 BFF에서 처리
 
 	// Health check
 	r.GET("/health", func(c *gin.Context) {

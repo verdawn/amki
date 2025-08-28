@@ -16,6 +16,13 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
 type JWKSKey struct {
 	Kid string `json:"kid"`
 	Kty string `json:"kty"`
@@ -47,7 +54,9 @@ var (
 func JWTMiddleware() gin.HandlerFunc {
 	return gin.HandlerFunc(func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
+		fmt.Printf("DEBUG: JWT Middleware - Authorization header: %s\n", authHeader)
 		if authHeader == "" {
+			fmt.Println("DEBUG: JWT Middleware - No Authorization header")
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "Authorization header required"})
 			c.Abort()
 			return
@@ -62,8 +71,10 @@ func JWTMiddleware() gin.HandlerFunc {
 		}
 
 		// Parse and validate token
+		fmt.Printf("DEBUG: JWT Middleware - Token string (first 50 chars): %s...\n", tokenString[:min(50, len(tokenString))])
 		claims, err := validateToken(tokenString)
 		if err != nil {
+			fmt.Printf("DEBUG: JWT Middleware - Token validation error: %v\n", err)
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid token: " + err.Error()})
 			c.Abort()
 			return
