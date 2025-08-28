@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"amki-backend/database"
 	"amki-backend/controllers"
+	"amki-backend/middleware"
 )
 
 func main() {
@@ -40,14 +41,14 @@ func main() {
 	// Admin auth routes
 	adminAuth := r.Group("/admin/auth")
 	{
-		adminAuth.POST("/register", controllers.AdminRegister)
 		adminAuth.POST("/login", controllers.AdminLogin)
+		adminAuth.POST("/refresh", controllers.AdminRefreshToken)
+		adminAuth.POST("/logout", controllers.AdminLogout)
 	}
-
 
 	// Admin protected routes
 	adminAPI := r.Group("/admin/api")
-	adminAPI.Use(controllers.AdminMiddleware())
+	adminAPI.Use(middleware.JWTMiddleware())
 	{
 		adminAPI.GET("/profile", controllers.GetAdminProfile)
 		

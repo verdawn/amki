@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"amki-backend/database"
 	"amki-backend/controllers"
+	"amki-backend/middleware"
 )
 
 func main() {
@@ -42,11 +43,13 @@ func main() {
 	{
 		auth.POST("/register", controllers.Register)
 		auth.POST("/login", controllers.Login)
+		auth.POST("/refresh", controllers.RefreshToken)
+		auth.POST("/logout", controllers.Logout)
 	}
 
 	// Protected routes
 	api := r.Group("/api")
-	api.Use(controllers.AuthMiddleware())
+	api.Use(middleware.JWTMiddleware())
 	{
 		api.GET("/profile", controllers.GetProfile)
 		
@@ -93,7 +96,7 @@ func main() {
 	// Enhanced study system with improved spaced repetition
 	enhancedStudy := controllers.NewEnhancedStudyController()
 	studyAPI := r.Group("/api/v2/study")
-	studyAPI.Use(controllers.AuthMiddleware())
+	studyAPI.Use(middleware.JWTMiddleware())
 	{
 		studyAPI.GET("/due", enhancedStudy.GetDueWords)
 		studyAPI.POST("/submit", enhancedStudy.SubmitStudyResult)

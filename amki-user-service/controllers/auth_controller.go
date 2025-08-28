@@ -1,19 +1,23 @@
 package controllers
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"amki-backend/models"
-	"amki-backend/database"
-	"amki-backend/auth"
 )
 
 type RegisterRequest struct {
 	Username string `json:"username" binding:"required,min=3,max=50"`
 	Email    string `json:"email" binding:"required,email"`
 	Password string `json:"password" binding:"required,min=6"`
+	FirstName string `json:"firstName,omitempty"`
+	LastName  string `json:"lastName,omitempty"`
 }
 
 type LoginRequest struct {
@@ -22,11 +26,23 @@ type LoginRequest struct {
 }
 
 type AuthResponse struct {
-	Token string      `json:"token"`
-	User  models.User `json:"user"`
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+	TokenType    string `json:"token_type"`
+	ExpiresIn    int    `json:"expires_in"`
 }
 
-// Register handles user registration
+type KeycloakUserInfo struct {
+	Sub               string `json:"sub"`
+	PreferredUsername string `json:"preferred_username"`
+	Email             string `json:"email"`
+	EmailVerified     bool   `json:"email_verified"`
+	FirstName         string `json:"given_name"`
+	LastName          string `json:"family_name"`
+	OrgId             string `json:"org_id"`
+}
+
+// Register handles user registration via Keycloak
 func Register(c *gin.Context) {
 	var req RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -34,55 +50,73 @@ func Register(c *gin.Context) {
 		return
 	}
 
-	// Check if username already exists
-	var existingUser models.User
-	if err := database.DB.Where("username = ?", req.Username).First(&existingUser).Error; err == nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "Username already exists"})
-		return
-	}
-
-	// Check if email already exists
-	if err := database.DB.Where("email = ?", req.Email).First(&existingUser).Error; err == nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "Email already exists"})
-		return
-	}
-
-	// Hash password
-	hashedPassword, err := auth.HashPassword(req.Password)
+	// Get admin token for Keycloak API
+	adminToken, err := getKeycloakAdminToken()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to hash password"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get admin token: " + err.Error()})
 		return
 	}
 
-	// Create user
-	user := models.User{
-		Username: req.Username,
-		Email:    req.Email,
-		Password: hashedPassword,
+	// Create user in Keycloak
+	keycloakUser := map[string]interface{}{
+		"username":      req.Username,
+		"email":         req.Email,
+		"firstName":     req.FirstName,
+		"lastName":      req.LastName,
+		"emailVerified": true,
+		"enabled":       true,
+		"credentials": []map[string]interface{}{
+			{
+				"type":      "password",
+				"value":     req.Password,
+				"temporary": false,
+			},
+		},
+		"attributes": map[string][]string{
+			"org_id": {"default"},
+		},
 	}
 
-	if err := database.DB.Create(&user).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user"})
-		return
+	keycloakURL := os.Getenv("KEYCLOAK_URL")
+	if keycloakURL == "" {
+		keycloakURL = "http://localhost:8180"
 	}
 
-	// Generate token
-	token, err := auth.GenerateToken(user.ID, user.Username)
+	userJSON, _ := json.Marshal(keycloakUser)
+	createUserURL := fmt.Sprintf("%s/admin/realms/amki/users", keycloakURL)
+
+	req2, err := http.NewRequest("POST", createUserURL, bytes.NewBuffer(userJSON))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create request"})
 		return
 	}
 
-	// Remove password from response
-	user.Password = ""
+	req2.Header.Set("Content-Type", "application/json")
+	req2.Header.Set("Authorization", "Bearer "+adminToken)
 
-	c.JSON(http.StatusCreated, AuthResponse{
-		Token: token,
-		User:  user,
-	})
+	client := &http.Client{}
+	resp, err := client.Do(req2)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user in Keycloak"})
+		return
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusConflict {
+		c.JSON(http.StatusConflict, gin.H{"error": "Username or email already exists"})
+		return
+	}
+
+	if resp.StatusCode != http.StatusCreated {
+		body, _ := ioutil.ReadAll(resp.Body)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user: " + string(body)})
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{"message": "User registered successfully"})
 }
 
-// Login handles user login
+// Login handles user login via Keycloak
 func Login(c *gin.Context) {
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -90,80 +124,239 @@ func Login(c *gin.Context) {
 		return
 	}
 
-	// Find user
-	var user models.User
-	if err := database.DB.Where("username = ?", req.Username).First(&user).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
-		return
+	keycloakURL := os.Getenv("KEYCLOAK_URL")
+	if keycloakURL == "" {
+		keycloakURL = "http://localhost:8180"
 	}
 
-	// Check password
-	if !auth.CheckPassword(req.Password, user.Password) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
-		return
+	clientID := os.Getenv("KEYCLOAK_CLIENT_ID")
+	if clientID == "" {
+		clientID = "amki-user-api"
 	}
 
-	// Generate token
-	token, err := auth.GenerateToken(user.ID, user.Username)
+	clientSecret := os.Getenv("KEYCLOAK_CLIENT_SECRET")
+	if clientSecret == "" {
+		clientSecret = "your-client-secret"
+	}
+
+	// Prepare form data for token request
+	data := url.Values{}
+	data.Set("grant_type", "password")
+	data.Set("client_id", clientID)
+	data.Set("client_secret", clientSecret)
+	data.Set("username", req.Username)
+	data.Set("password", req.Password)
+	data.Set("scope", "openid profile email")
+
+	tokenURL := fmt.Sprintf("%s/realms/amki/protocol/openid_connect/token", keycloakURL)
+
+	resp, err := http.PostForm(tokenURL, data)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to authenticate with Keycloak"})
+		return
+	}
+	defer resp.Body.Close()
+
+	body, err := ioutil.ReadAll(resp.Body)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read response"})
 		return
 	}
 
-	// Remove password from response
-	user.Password = ""
+	if resp.StatusCode != http.StatusOK {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
+		return
+	}
 
-	c.JSON(http.StatusOK, AuthResponse{
-		Token: token,
-		User:  user,
-	})
+	var authResp AuthResponse
+	if err := json.Unmarshal(body, &authResp); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to parse response"})
+		return
+	}
+
+	c.JSON(http.StatusOK, authResp)
 }
 
-// AuthMiddleware validates JWT token
-func AuthMiddleware() gin.HandlerFunc {
-	return gin.HandlerFunc(func(c *gin.Context) {
-		authHeader := c.GetHeader("Authorization")
-		if authHeader == "" {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Authorization header required"})
-			c.Abort()
-			return
-		}
-
-		// Extract token from "Bearer <token>"
-		parts := strings.Split(authHeader, " ")
-		if len(parts) != 2 || parts[0] != "Bearer" {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid authorization header format"})
-			c.Abort()
-			return
-		}
-
-		token := parts[1]
-		claims, err := auth.ValidateToken(token)
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid token"})
-			c.Abort()
-			return
-		}
-
-		// Store user info in context
-		c.Set("user_id", claims.UserID)
-		c.Set("username", claims.Username)
-		c.Next()
-	})
-}
-
-// GetProfile returns current user profile
+// GetProfile returns current user profile from JWT token
 func GetProfile(c *gin.Context) {
-	userID, _ := c.Get("user_id")
-	
-	var user models.User
-	if err := database.DB.Where("id = ?", userID).First(&user).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+	userID, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
 		return
 	}
 
-	// Remove password from response
-	user.Password = ""
-	
-	c.JSON(http.StatusOK, user)
+	username, _ := c.Get("username")
+	email, _ := c.Get("email")
+	orgID, _ := c.Get("org_id")
+
+	profile := gin.H{
+		"id":       userID,
+		"username": username,
+		"email":    email,
+		"org_id":   orgID,
+	}
+
+	c.JSON(http.StatusOK, profile)
+}
+
+// RefreshToken handles token refresh
+func RefreshToken(c *gin.Context) {
+	type RefreshRequest struct {
+		RefreshToken string `json:"refresh_token" binding:"required"`
+	}
+
+	var req RefreshRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	keycloakURL := os.Getenv("KEYCLOAK_URL")
+	if keycloakURL == "" {
+		keycloakURL = "http://localhost:8180"
+	}
+
+	clientID := os.Getenv("KEYCLOAK_CLIENT_ID")
+	if clientID == "" {
+		clientID = "amki-user-api"
+	}
+
+	clientSecret := os.Getenv("KEYCLOAK_CLIENT_SECRET")
+	if clientSecret == "" {
+		clientSecret = "your-client-secret"
+	}
+
+	// Prepare form data for token refresh
+	data := url.Values{}
+	data.Set("grant_type", "refresh_token")
+	data.Set("client_id", clientID)
+	data.Set("client_secret", clientSecret)
+	data.Set("refresh_token", req.RefreshToken)
+
+	tokenURL := fmt.Sprintf("%s/realms/amki/protocol/openid_connect/token", keycloakURL)
+
+	resp, err := http.PostForm(tokenURL, data)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to refresh token"})
+		return
+	}
+	defer resp.Body.Close()
+
+	body, err := ioutil.ReadAll(resp.Body)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read response"})
+		return
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid refresh token"})
+		return
+	}
+
+	var authResp AuthResponse
+	if err := json.Unmarshal(body, &authResp); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to parse response"})
+		return
+	}
+
+	c.JSON(http.StatusOK, authResp)
+}
+
+// Helper function to get Keycloak admin token
+func getKeycloakAdminToken() (string, error) {
+	keycloakURL := os.Getenv("KEYCLOAK_URL")
+	if keycloakURL == "" {
+		keycloakURL = "http://localhost:8180"
+	}
+
+	adminUsername := os.Getenv("KEYCLOAK_ADMIN_USERNAME")
+	if adminUsername == "" {
+		adminUsername = "admin"
+	}
+
+	adminPassword := os.Getenv("KEYCLOAK_ADMIN_PASSWORD")
+	if adminPassword == "" {
+		adminPassword = "admin123"
+	}
+
+	data := url.Values{}
+	data.Set("grant_type", "password")
+	data.Set("client_id", "admin-cli")
+	data.Set("username", adminUsername)
+	data.Set("password", adminPassword)
+
+	tokenURL := fmt.Sprintf("%s/realms/master/protocol/openid_connect/token", keycloakURL)
+
+	resp, err := http.PostForm(tokenURL, data)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("failed to get admin token, status: %d", resp.StatusCode)
+	}
+
+	body, err := ioutil.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+
+	var tokenResp struct {
+		AccessToken string `json:"access_token"`
+	}
+
+	if err := json.Unmarshal(body, &tokenResp); err != nil {
+		return "", err
+	}
+
+	return tokenResp.AccessToken, nil
+}
+
+// Logout handles user logout (optional - just for token revocation)
+func Logout(c *gin.Context) {
+	type LogoutRequest struct {
+		RefreshToken string `json:"refresh_token"`
+	}
+
+	var req LogoutRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		// If no refresh token provided, just return success
+		c.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})
+		return
+	}
+
+	keycloakURL := os.Getenv("KEYCLOAK_URL")
+	if keycloakURL == "" {
+		keycloakURL = "http://localhost:8180"
+	}
+
+	clientID := os.Getenv("KEYCLOAK_CLIENT_ID")
+	if clientID == "" {
+		clientID = "amki-user-api"
+	}
+
+	clientSecret := os.Getenv("KEYCLOAK_CLIENT_SECRET")
+	if clientSecret == "" {
+		clientSecret = "your-client-secret"
+	}
+
+	// Revoke refresh token
+	data := url.Values{}
+	data.Set("client_id", clientID)
+	data.Set("client_secret", clientSecret)
+	data.Set("token", req.RefreshToken)
+	data.Set("token_type_hint", "refresh_token")
+
+	logoutURL := fmt.Sprintf("%s/realms/amki/protocol/openid_connect/logout", keycloakURL)
+
+	resp, err := http.PostForm(logoutURL, data)
+	if err != nil {
+		// Even if logout fails, return success to client
+		c.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})
+		return
+	}
+	defer resp.Body.Close()
+
+	c.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})
 }

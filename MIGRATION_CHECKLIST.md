@@ -98,11 +98,13 @@
 
 ## 🔐 Phase 3: 보안 구현 (60% → 85%)
 
-### 3.1 Keycloak 설정 ✅ COMPLETED
+### 3.1 Keycloak 설정 ⚡ IN PROGRESS
 - [x] **3.1.1** Realm 2개 생성 (amki, amki-internal)
-- [x] **3.1.2** Client 설정 (BFF, Admin)
+- [x] **3.1.2** Client 설정 (BFF, Admin)  
 - [x] **3.1.3** Protocol Mapper 구성 (org_id, roles)
-- [ ] **3.1.4** 2FA 정책 설정
+- [x] **3.1.4** Backend Services JWT 전환 완료 (User: 8081, Admin: 8082)
+- [x] **3.1.5** JWKS 기반 토큰 검증 미들웨어 구현
+- [ ] **3.1.6** Realm 설정 수정 및 엔드투엔드 테스트
 
 ### 3.2 BFF 인증 시스템 ⏳ PENDING
 - [ ] **3.2.1** PKCE 플로우 구현
@@ -158,9 +160,9 @@
 |-------|------|------|------|-------|
 | Phase 1 | 코드 재구성 | 20 | 20 | 100% ✅ |
 | Phase 2 | 인프라 구성 | 20 | 20 | 100% ✅ |
-| Phase 3 | 보안 구현 | 3 | 16 | 19% ⚡ |
+| Phase 3 | 보안 구현 | 5 | 16 | 31% ⚡ |
 | Phase 4 | 테스트/검증 | 0 | 16 | 0% |
-| **전체** | | **43** | **72** | **60%** |
+| **전체** | | **45** | **72** | **63%** |
 
 ---
 
@@ -215,3 +217,11 @@
   - **AMKI & AMKI-Internal Realm 구성**: 사용자/관리자 분리, Protocol Mapper 설정
   - **Client Secret 자동 생성**: Frontend/Admin 클라이언트 인증 준비 완료
   - **🎯 전체 진행률: 60% 달성 (Phase 1&2 완전 완료!)**
+
+**2025-08-27 17:50**: **💫 JWT 기반 Backend Services 전환 완료!**
+  - **User Service (8081) JWT 전환**: 완전한 Keycloak JWKS 기반 토큰 검증 시스템
+  - **Admin Service (8082) JWT 전환**: amki-internal realm 기반 관리자 인증
+  - **PostgreSQL 이중 사용자 관리 제거**: users 테이블 삭제, Keycloak Single Source of Truth
+  - **JWT 미들웨어 구현**: RSA 공개키 검증, 자동 토큰 캐시, JWKS 엔드포인트 연동
+  - **Backend 완전 탈중앙화**: 더 이상 DB에서 사용자 정보 조회 안 함, JWT에서 추출
+  - **🎯 현재: Keycloak Realm 설정 및 엔드투엔드 테스트 시작 (Phase 3 진입!)**
