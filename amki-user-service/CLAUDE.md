@@ -1,8 +1,11 @@
 # agent:be-user CLAUDE.md
 
+> **📋 Master Documentation**: See [../MASTER_DOCUMENTATION.md](../MASTER_DOCUMENTATION.md) for complete AMKI project overview, architecture, and cross-service information.
+
 ## Agent Identity
 - **Agent**: agent:be-user
 - **Role**: 사용자/고객사 API, 트랜잭션 시작 시 `SET LOCAL app.org_id`, RLS 의존
+- **Port**: 8083
 - **Domain**: Backend services for end-users and customer organizations
 - **Ownership**: Only modify files within `amki-user-service/` repository
 

@@ -1,0 +1,22 @@
+# Theme Builder Stage
+FROM node:18-alpine as theme-builder
+
+WORKDIR /app
+
+# Copy package files
+COPY ../theme/package*.json ./
+RUN npm ci
+
+# Copy source files
+COPY ../theme/src ./src/
+COPY ../theme/index.html ./
+COPY ../theme/vite.config.ts ./
+COPY ../theme/tsconfig*.json ./
+
+# Build the theme
+RUN npm run build-keycloak-theme
+
+# Final stage
+FROM alpine:latest
+COPY --from=theme-builder /app/dist_keycloak /keycloak-theme/
+VOLUME ["/keycloak-theme"]

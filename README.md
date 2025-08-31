@@ -20,10 +20,15 @@
 
 ## 🏗️ Architecture
 
+### Current State (Post-Migration)
 ```
 AMKI/
-├── frontend/          # React + TypeScript + TailwindCSS
-├── backend/           # Go + Gin + SQLite3
+├── backend/           # Legacy Go + Gin + SQLite3 (원본 시스템)
+├── frontend/          # Legacy React + TypeScript + TailwindCSS (원본 시스템)
+├── amki-user-service/ # Microservice: 사용자 API
+├── amki-admin-service/# Microservice: 관리자 API
+├── amki-llm-service/  # Microservice: LLM 처리
+├── infrastructure/    # PostgreSQL + Docker Compose
 ├── docs/              # All project documentation
 ├── word_list/         # Word corpus files (gitignored)
 └── .env.example       # Environment configuration template
@@ -31,18 +36,22 @@ AMKI/
 
 ### Tech Stack
 
-- **Frontend**: Vite + React 18 + TypeScript + TailwindCSS v4
-- **Backend**: Go 1.23 + Gin + GORM + SQLite3
-- **AI**: Ollama + gpt-oss:20b (local LLM)
-- **Database**: SQLite3 with automated backups
+- **Legacy Frontend**: Vite + React 18 + TypeScript + TailwindCSS v4
+- **Legacy Backend**: Go 1.23 + Gin + GORM + SQLite3
+- **New Backend**: Go 1.23 + Gin + GORM + PostgreSQL
+- **AI**: Ollama + gpt-oss:20b (local LLM) + Python FastAPI
+- **Database**: PostgreSQL (migrated from SQLite3)
+- **Infrastructure**: Docker Compose + PostgreSQL containers
 - **Version Control**: Git with security-focused .gitignore
 
 ## 📋 Prerequisites
 
 - **Go 1.23+**
 - **Node.js 18+**
+- **Docker & Docker Compose**
+- **PostgreSQL 15+**
+- **Python 3.9+** (for LLM service)
 - **Ollama with gpt-oss:20b model**
-- **SQLite3**
 
 ## 🚀 Quick Start
 
@@ -60,6 +69,8 @@ cd frontend && npm install
 ```
 
 ### 2. Start Services
+
+#### Option A: Legacy System (단일 서버)
 ```bash
 # Terminal 1: Start Ollama (ensure gpt-oss:20b model is available)
 ollama serve
@@ -71,10 +82,36 @@ cd backend && go run cmd/server/main.go
 cd frontend && npm run dev
 ```
 
+#### Option B: Microservices (권장)
+```bash
+# Terminal 1: Start Infrastructure
+cd infrastructure && docker-compose up -d
+
+# Terminal 2: Start User Service
+cd amki-user-service && go run cmd/server/main.go
+
+# Terminal 3: Start Admin Service
+cd amki-admin-service && go run cmd/server/main.go
+
+# Terminal 4: Start LLM Service
+cd amki-llm-service && python app.py
+
+# Terminal 5: Start Frontend (if using legacy)
+cd frontend && npm run dev
+```
+
 ### 3. Access Application
+
+#### Legacy System
 - **User Interface**: http://localhost:5173
 - **Admin Interface**: http://localhost:5173/admin.html
 - **API**: http://localhost:8081
+
+#### Microservices
+- **User Service API**: http://localhost:8081
+- **Admin Service API**: http://localhost:8082
+- **LLM Service API**: http://localhost:8083
+- **PostgreSQL**: localhost:5433
 
 ## 📖 Documentation
 
@@ -82,11 +119,10 @@ All documentation is organized in the [`/docs`](./docs) directory:
 
 | Document | Description |
 |----------|-------------|
-| [Backend README](docs/README.md) | API documentation and backend setup |
-| [Frontend README](docs/FRONTEND_README.md) | Frontend development guide |
-| [Backup Guide](docs/BACKUP_GUIDE.md) | Comprehensive backup strategies |
-| [Backup Process](docs/BACKUP_PROCESS.md) | Operational procedures |
-| [Refactoring Plan](docs/REFACTORING_PLAN.md) | Frontend architecture decisions |
+| [Master Documentation](MASTER_DOCUMENTATION.md) | Complete project overview and architecture |
+| [PostgreSQL Backup Guide](docs/POSTGRESQL_BACKUP_GUIDE.md) | Database backup strategies and procedures |
+| [Microservices Strategy](MICROSERVICES_STRATEGY.md) | Multi-agent architecture and migration |
+| [Refactoring Plan](docs/archived/REFACTORING_PLAN_COMPLETED.md) | Completed frontend architecture decisions |
 | [Design Doc](DESIGN.md) | System architecture overview |
 | [Claude Guide](CLAUDE.md) | AI development guidance |
 
@@ -128,44 +164,60 @@ npm run lint
 
 ## 🔐 Security & Backup
 
-### Automated Backup System
-- **Daily full backup**: 02:30 AM
-- **Quick backups**: Every 6 hours
+### Current Database Status
+- **Migration Status**: ✅ SQLite → PostgreSQL 완료 (8,252개 단어 성공적 이전)
+- **Legacy Backup System**: SQLite 자동 백업 (02:30 AM daily)
+- **PostgreSQL Backup**: Docker volume 영구 저장 + pg_dump 백업
 - **Retention**: Last 10 backups kept
 - **Verification**: Automatic integrity checks
 
 ### Security Features
+- JWT 기반 인증 시스템
 - Environment variables isolation
-- Database files excluded from Git
-- Backup directory protection
+- Database credentials protection
+- Container-based service isolation
 - Comprehensive .gitignore
 
 ## 📊 Database Schema
 
+### PostgreSQL (Current)
 - **users**: User accounts and authentication
 - **admins**: Administrator accounts  
-- **words**: English vocabulary with AI definitions
+- **words**: English vocabulary with AI definitions (**8,252개 단어**)
 - **user_words**: Individual progress tracking
 - **decks**: Word collections
 - **deck_words**: Deck-word relationships
 - **study_sessions**: Learning session data
 
-Current database contains **4,900+ words** with automated LLM-generated definitions.
+### Migration Status
+- ✅ **Complete**: SQLite → PostgreSQL (8,252개 단어 성공적 마이그레이션)
+- ✅ **Services**: 마이크로서비스 아키텍처 구축
+- ⏳ **Frontend**: 레거시 시스템 사용 중 (마이그레이션 예정)
+
+Current database contains **8,252+ words** with automated LLM-generated definitions.
 
 ## 🔄 Data Processing
 
-The project includes a standalone word processor utility for batch LLM processing:
-
+### Legacy Word Processor (SQLite 시절)
 ```bash
 cd backend/cmd/word_processor
 ./word_processor -dir /path/to/word/files -workers 1
 ```
 
+### Current LLM Service (Microservice)
+```bash
+# LLM 서비스를 통한 단어 정의 생성
+curl -X POST http://localhost:8083/api/definitions \
+  -H "Content-Type: application/json" \
+  -d '{"word": "example", "mode": "korean"}'
+```
+
 Features:
 - Progressive LLM query strategy (3-phase fallback)
 - Real-time processing logs
-- Batch processing from text files
-- Independent from main application
+- PII detection and masking
+- Rate limiting and cost control
+- FastAPI-based microservice architecture
 
 ## 🤝 Contributing
 

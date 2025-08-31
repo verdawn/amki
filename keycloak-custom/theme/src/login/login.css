@@ -1,0 +1,225 @@
+/* AMKI Custom Login Styles */
+
+:root {
+  --amki-primary: #2563eb;
+  --amki-primary-hover: #1d4ed8;
+  --amki-secondary: #64748b;
+  --amki-background: #f8fafc;
+  --amki-card: #ffffff;
+  --amki-border: #e2e8f0;
+  --amki-text: #1e293b;
+  --amki-text-light: #64748b;
+  --amki-error: #dc2626;
+  --amki-success: #16a34a;
+  --amki-radius: 8px;
+  --amki-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+  --amki-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}
+
+.amki-login-container {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.amki-login-card {
+  background: var(--amki-card);
+  border-radius: 12px;
+  box-shadow: var(--amki-shadow-lg);
+  width: 100%;
+  max-width: 400px;
+  padding: 2rem;
+}
+
+.amki-logo-container {
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.amki-logo {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--amki-primary);
+  margin-bottom: 0.5rem;
+}
+
+.amki-welcome {
+  color: var(--amki-text-light);
+  font-size: 0.875rem;
+  margin-bottom: 0;
+}
+
+.amki-form-group {
+  margin-bottom: 1.5rem;
+}
+
+.amki-label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--amki-text);
+  margin-bottom: 0.5rem;
+}
+
+.amki-input {
+  width: 100%;
+  padding: 0.75rem;
+  border: 2px solid var(--amki-border);
+  border-radius: var(--amki-radius);
+  font-size: 1rem;
+  transition: all 0.2s;
+  box-sizing: border-box;
+}
+
+.amki-input:focus {
+  outline: none;
+  border-color: var(--amki-primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.amki-input:invalid {
+  border-color: var(--amki-error);
+}
+
+.amki-button {
+  width: 100%;
+  background: var(--amki-primary);
+  color: white;
+  border: none;
+  border-radius: var(--amki-radius);
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-bottom: 1rem;
+}
+
+.amki-button:hover {
+  background: var(--amki-primary-hover);
+  transform: translateY(-1px);
+}
+
+.amki-button:disabled {
+  background: var(--amki-secondary);
+  cursor: not-allowed;
+  transform: none;
+}
+
+.amki-checkbox-container {
+  display: flex;
+  align-items: center;
+  margin-bottom: 1rem;
+  gap: 0.5rem;
+}
+
+.amki-checkbox {
+  accent-color: var(--amki-primary);
+}
+
+.amki-checkbox-label {
+  font-size: 0.875rem;
+  color: var(--amki-text-light);
+  cursor: pointer;
+}
+
+.amki-links {
+  text-align: center;
+  padding-top: 1rem;
+  border-top: 1px solid var(--amki-border);
+}
+
+.amki-link {
+  color: var(--amki-primary);
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin: 0 0.5rem;
+  transition: color 0.2s;
+}
+
+.amki-link:hover {
+  color: var(--amki-primary-hover);
+  text-decoration: underline;
+}
+
+.amki-error {
+  background: #fef2f2;
+  color: var(--amki-error);
+  border: 1px solid #fecaca;
+  border-radius: var(--amki-radius);
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+
+.amki-success {
+  background: #f0fdf4;
+  color: var(--amki-success);
+  border: 1px solid #bbf7d0;
+  border-radius: var(--amki-radius);
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+
+/* Language Selector */
+.amki-language-selector {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: var(--amki-radius);
+  padding: 0.5rem;
+}
+
+.amki-language-link {
+  color: var(--amki-text-light);
+  text-decoration: none;
+  font-size: 0.75rem;
+  margin: 0 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.amki-language-link:hover,
+.amki-language-link.active {
+  background: var(--amki-primary);
+  color: white;
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+  .amki-login-card {
+    padding: 1.5rem;
+    margin: 0.5rem;
+  }
+  
+  .amki-language-selector {
+    position: relative;
+    top: auto;
+    right: auto;
+    margin-bottom: 1rem;
+    text-align: center;
+  }
+}
+
+/* Animation */
+.amki-login-card {
+  animation: slideUp 0.3s ease-out;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

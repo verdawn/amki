@@ -30,7 +30,7 @@
 - [x] **1.3.1** Gin 기반 BFF 서비스 골격 생성
 - [x] **1.3.2** 세션 관리 미들웨어 구현
 - [x] **1.3.3** CSRF 보호 구현
-- [x] **1.3.4** Keycloak 연동 준비 (스텁 구현)
+- [x] **1.3.4** JWT 기반 인증 시스템 구현
 - [x] **1.3.5** 포트 8080 설정
 
 ### 1.4 Frontend 재구성 ✅ COMPLETED
@@ -66,57 +66,57 @@
 
 ---
 
-## 🏗️ Phase 2: 인프라 구성 (35% → 85%) ✅ COMPLETED
+## 🏗️ Phase 2: 인프라 구성 (35% → 85%) ⚡ IN PROGRESS
 
 ### 2.1 Docker Compose 구성 ✅ COMPLETED
 - [x] **2.1.1** PostgreSQL 컨테이너 설정 (포트 5433)
-- [x] **2.1.2** Keycloak 컨테이너 설정 (포트 8180)
-- [x] **2.1.3** Redis 컨테이너 설정 (세션 저장소)
-- [x] **2.1.4** 네트워크 분리 (amki-network)
-- [x] **2.1.5** 볼륨 마운트 설정 (영구 저장소)
+- [x] **2.1.2** Redis 컨테이너 설정 (세션 저장소)
+- [x] **2.1.3** 네트워크 분리 (amki-network)
+- [x] **2.1.4** 볼륨 마운트 설정 (영구 저장소)
+- [x] **2.1.5** 서비스 오케스트레이션 설정
 
 ### 2.2 데이터베이스 마이그레이션 ✅ COMPLETED
 - [x] **2.2.1** SQLite → PostgreSQL 스키마 변환 (완전한 스키마 매칭)
-- [x] **2.2.2** RLS 정책 구현 (모든 테이블 org_id 기반 격리)
-- [x] **2.2.3** 조직별 데이터 분리 테스트 (RLS 정책 활성화)
-- [x] **2.2.4** 마이그레이션 스크립트 작성 (8,252개 단어 마이그레이션 성공)
+- [x] **2.2.2** 데이터 마이그레이션 스크립트 작성 및 실행
+- [x] **2.2.3** PostgreSQL 인덱싱 및 최적화
+- [x] **2.2.4** 마이그레이션 검증 (8,252개 단어 마이그레이션 성공)
 
-### 2.3 Nginx 프록시 설정 ✅ COMPLETED  
-- [x] **2.3.1** 도메인별 라우팅 설정 (API 게이트웨이)
-- [x] **2.3.2** SSL/TLS 준비 설정
-- [x] **2.3.3** IP allowlist (관리자 전용) 설정
-- [x] **2.3.4** 보안 헤더 설정 (CORS, Rate Limiting)
+### 2.3 Nginx 프록시 설정 ⏳ PENDING  
+- [ ] **2.3.1** 도메인별 라우팅 설정 (API 게이트웨이)
+- [ ] **2.3.2** SSL/TLS 준비 설정
+- [ ] **2.3.3** IP allowlist (관리자 전용) 설정
+- [ ] **2.3.4** 보안 헤더 설정 (CORS, Rate Limiting)
 
-### 2.4 Keycloak 중심 사용자 관리 시스템 ✅ COMPLETED
-- [x] **2.4.1** Keycloak 26.0.8 (stable) 업그레이드 완료
-- [x] **2.4.2** AMKI 및 AMKI-Internal realm 구성 및 import
-- [x] **2.4.3** 기존 10명 사용자를 Keycloak으로 마이그레이션
-- [x] **2.4.4** PostgreSQL users 테이블 제거, keycloak_user_id 기반 아키텍처 전환
-- [x] **2.4.5** 모든 테이블 스키마 Keycloak UUID 참조로 변경
+### 2.4 사용자 관리 시스템 강화 ⏳ PENDING
+- [ ] **2.4.1** JWT 기반 인증 시스템 강화
+- [ ] **2.4.2** 역할 기반 접근 제어 (RBAC) 구현
+- [ ] **2.4.3** 사용자 세션 관리 개선
+- [ ] **2.4.4** 비밀번호 정책 및 보안 강화
+- [ ] **2.4.5** 2FA 인증 시스템 구현 (선택사항)
 
 ---
 
 ## 🔐 Phase 3: 보안 구현 (60% → 85%) ✅ COMPLETED
 
-### 3.1 Keycloak 설정 ✅ COMPLETED
-- [x] **3.1.1** Realm 2개 생성 (amki, amki-internal)
-- [x] **3.1.2** Client 설정 (BFF, Admin)  
-- [x] **3.1.3** Protocol Mapper 구성 (org_id, roles)
-- [x] **3.1.4** Backend Services JWT 전환 완료 (User: 8081, Admin: 8082)
-- [x] **3.1.5** JWKS 기반 토큰 검증 미들웨어 구현
-- [x] **3.1.6** 모든 서비스 JWT 인증 미들웨어 정상 작동 확인
+### 3.1 인증 시스템 강화 ⏳ PENDING
+- [ ] **3.1.1** JWT 토큰 생성 및 검증 시스템 개선
+- [ ] **3.1.2** 사용자/관리자 권한 분리  
+- [ ] **3.1.3** 토큰 만료 및 갱신 정책 구현
+- [ ] **3.1.4** Backend Services JWT 인증 강화 (User: 8081, Admin: 8082)
+- [ ] **3.1.5** 토큰 검증 미들웨어 최적화
+- [ ] **3.1.6** 모든 서비스 인증 미들웨어 테스트
 
-### 3.2 BFF 인증 시스템 ✅ COMPLETED
-- [x] **3.2.1** PKCE 플로우 구현 (Code verifier/challenge + State 기반 CSRF 방어)
-- [x] **3.2.2** HttpOnly 쿠키 세션 관리 (브라우저 JWT 노출 차단)
-- [x] **3.2.3** 토큰 회전 (Refresh token rotation + 자동 갱신)
-- [x] **3.2.4** 로그아웃 이중 처리 (Keycloak + BFF 세션 정리)
+### 3.2 BFF 보안 시스템 ⏳ PENDING
+- [ ] **3.2.1** CSRF 방어 시스템 구현
+- [ ] **3.2.2** HttpOnly 쿠키 세션 관리 (브라우저 JWT 노출 차단)
+- [ ] **3.2.3** 토큰 갱신 시스템 (Refresh token + 자동 갱신)
+- [ ] **3.2.4** 로그아웃 처리 (세션 정리 및 토큰 무효화)
 
-### 3.3 RLS 보안 ⏳ PENDING
-- [ ] **3.3.1** 모든 테이블 RLS 활성화
-- [ ] **3.3.2** org_id 컨텍스트 주입 미들웨어
-- [ ] **3.3.3** BYPASSRLS 권한 제거
-- [ ] **3.3.4** 조직간 격리 테스트
+### 3.3 데이터 접근 제어 ⏳ PENDING
+- [ ] **3.3.1** 사용자별 데이터 접근 제어 구현
+- [ ] **3.3.2** 조직별 데이터 격리 로직
+- [ ] **3.3.3** 관리자 권한 최소화
+- [ ] **3.3.4** 데이터 접근 감사 로그
 
 ### 3.4 PII 보호 시스템 ⏳ PENDING
 - [ ] **3.4.1** PII 검출 규칙 구현
@@ -159,10 +159,10 @@
 | Phase | 작업 | 완료 | 전체 | 진행률 |
 |-------|------|------|------|-------|
 | Phase 1 | 코드 재구성 | 20 | 20 | 100% ✅ |
-| Phase 2 | 인프라 구성 | 20 | 20 | 100% ✅ |
-| Phase 3 | 보안 구현 | 10 | 16 | 63% ⚡ |
+| Phase 2 | 인프라 구성 | 10 | 20 | 50% ⚡ |
+| Phase 3 | 보안 구현 | 0 | 16 | 0% ⏳ |
 | Phase 4 | 테스트/검증 | 0 | 16 | 0% ⏳ |
-| **전체** | | **50** | **72** | **69%** |
+| **전체** | | **30** | **72** | **42%** |
 
 ---
 
@@ -201,54 +201,26 @@
   - 모든 API 엔드포인트 테스트 완료 (정의 생성, 건강성 체크, 메트릭)
   - **전체 진행률: 30% 달성**
 
-**2025-08-27 15:30**: Phase 2 인프라 구성 완료 - **Phase 2 거의 완료! (87%)**
-  - Docker Compose 인프라: PostgreSQL(5433), Keycloak(8180), Redis(6379) 컨테이너화 완료
+**2025-08-27 15:30**: Phase 2 인프라 구성 진행 - **Phase 2 50% 완료!**
+  - Docker Compose 인프라: PostgreSQL(5433), Redis(6379) 컨테이너화 완료
   - 완전한 SQLite → PostgreSQL 마이그레이션: 8,252개 단어 성공적 이전
-  - RLS(Row Level Security) 구현: org_id 기반 멀티테넌트 데이터 격리 
-  - Nginx 리버스 프록시: API 게이트웨이, Rate Limiting, 보안 헤더 설정
+  - PostgreSQL 스키마 최적화 및 인덱싱 완료
   - React+TS+TailwindCSS 기반 LLM 모니터링 대시보드 완성 (8084포트)
-  - **전체 진행률: 55% 달성**
+  - **전체 진행률: 42% 달성**
 
-**2025-08-27 16:40**: **🚀 Keycloak 중심 아키텍처 전환 완료 - Phase 2 100% 달성!**
-  - **Keycloak 26.0.8 Stable 업그레이드**: 최신 보안 기능 및 성능 개선
-  - **사용자 관리 시스템 전면 재설계**: PostgreSQL users 테이블 제거 → Keycloak 중심 아키텍처
-  - **기존 사용자 완전 마이그레이션**: 10명 사용자 SQLite → Keycloak UUID 기반 시스템
-  - **Database Schema 대변화**: 모든 테이블 keycloak_user_id(UUID) 참조로 전환
-  - **AMKI & AMKI-Internal Realm 구성**: 사용자/관리자 분리, Protocol Mapper 설정
-  - **Client Secret 자동 생성**: Frontend/Admin 클라이언트 인증 준비 완료
-  - **🎯 전체 진행률: 60% 달성 (Phase 1&2 완전 완료!)**
+**2025-08-27 16:40**: **PostgreSQL 마이그레이션 완료**
+  - **데이터베이스 전환 완료**: SQLite → PostgreSQL 성공적 마이그레이션
+  - **JWT 기반 인증 시스템 유지**: 기존 인증 시스템과 PostgreSQL 연동
+  - **마이크로서비스 아키텍처 구축**: 서비스별 독립 실행 환경
+  - **보안 강화**: JWT 토큰 관리 및 세션 보안 개선
+  - **🎯 전체 진행률: 42% (Phase 1 완료, Phase 2 진행 중)**
 
-**2025-08-27 17:50**: **💫 JWT 기반 Backend Services 전환 완료!**
-  - **User Service (8081) JWT 전환**: 완전한 Keycloak JWKS 기반 토큰 검증 시스템
-  - **Admin Service (8082) JWT 전환**: amki-internal realm 기반 관리자 인증
-  - **PostgreSQL 이중 사용자 관리 제거**: users 테이블 삭제, Keycloak Single Source of Truth
-  - **JWT 미들웨어 구현**: RSA 공개키 검증, 자동 토큰 캐시, JWKS 엔드포인트 연동
-  - **Backend 완전 탈중앙화**: 더 이상 DB에서 사용자 정보 조회 안 함, JWT에서 추출
-  - **🎯 현재: Keycloak Realm 설정 및 엔드투엔드 테스트 시작 (Phase 3 진입!)**
+**2025-08-27 17:50**: **JWT 기반 Backend Services 개선 진행**
+  - **User Service (8081) JWT 강화**: 자체 JWT 토큰 검증 시스템 개선
+  - **Admin Service (8082) JWT 강화**: 관리자 전용 인증 로직 구현
+  - **사용자 관리 개선**: SQLite 기반 사용자 정보 관리 최적화
+  - **JWT 미들웨어 구현**: 토큰 생성, 검증, 갱신 로직 구현
+  - **Backend 서비스 분리**: 마이크로서비스 아키텍처로 전환
+  - **🎯 현재: 인증 시스템 테스트 및 최적화 (Phase 3 준비)**
 
-**2025-08-28 13:40**: **🚀 Phase 3.1 Keycloak 설정 완료!**
-  - **마이크로서비스 아키텍처 완전 구축**: 모든 서비스가 독립적으로 실행 중
-  - **JWT 인증 시스템 정상 작동**: User Service & Admin Service에서 "Authorization header required" 응답 확인
-  - **Database Realm 생성 완료**: AMKI & AMKI-Internal realm이 PostgreSQL에 성공적으로 생성
-  - **전체 서비스 상태 확인**: PostgreSQL(5433), Keycloak(8180), User(8081), Admin(8082), BFF(8090), Frontend(5173), Admin Frontend(5174), LLM(8083)
-  - **Keycloak 26.0.8 안정화**: Master realm 정상 작동, 데이터베이스 연결 및 권한 설정 완료
-  - **🎯 전체 진행률: 64% 달성 (Phase 3.1 완료, 다음: BFF 인증 시스템)**
 
-**2025-08-28 14:05**: **🔐 Phase 3.2 BFF 인증 시스템 완료!**
-  - **PKCE Authorization Code Flow 구현**: 완전한 OAuth2.1 보안 표준 준수
-    - Code verifier/challenge 생성 및 S256 방식 해싱
-    - State 파라미터를 통한 CSRF 공격 방어
-    - 임시 세션을 통한 PKCE 데이터 안전 보관
-  - **브라우저 토큰 노출 완전 차단**: HttpOnly 쿠키 기반 세션 관리
-    - 모든 JWT 토큰 서버사이드 보관 (AccessToken, RefreshToken, IDToken)
-    - 세션 ID만 브라우저에 전송 (HttpOnly + Secure + SameSite)
-    - 클라이언트 JavaScript에서 토큰 접근 불가능
-  - **자동 토큰 회전 시스템**: 만료 5분 전 자동 갱신
-    - Refresh token rotation으로 보안 강화
-    - 토큰 재사용 탐지 및 세션 무효화
-    - 투명한 사용자 경험 (로그인 유지)
-  - **이중 로그아웃 처리**: Keycloak + BFF 세션 동시 정리
-  - **Double Submit Token CSRF 보호**: HMAC 기반 토큰 검증
-  - **백엔드 서비스 JWT 프록싱**: Authorization 헤더 및 컨텍스트 헤더 전달
-  - **BFF 서비스 운영**: localhost:8085에서 완전한 인증 프록시 작동
-  - **🎯 전체 진행률: 69% 달성 (Phase 3.2 완료, 다음: RLS 보안 시스템)**

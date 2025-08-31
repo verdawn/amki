@@ -1,0 +1,19 @@
+# SPI Builder Stage
+FROM maven:3.9-openjdk-17-slim as spi-builder
+
+WORKDIR /app
+
+# Copy Maven files
+COPY ../spi/pom.xml ./
+RUN mvn dependency:go-offline
+
+# Copy source files
+COPY ../spi/src ./src/
+
+# Build the SPI
+RUN mvn clean package -DskipTests
+
+# Final stage
+FROM alpine:latest
+COPY --from=spi-builder /app/target/*.jar /spi/
+VOLUME ["/spi"]

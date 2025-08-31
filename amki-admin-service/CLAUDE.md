@@ -1,8 +1,11 @@
 # agent:be-admin CLAUDE.md
 
+> **📋 Master Documentation**: See [../MASTER_DOCUMENTATION.md](../MASTER_DOCUMENTATION.md) for complete AMKI project overview, architecture, and cross-service information.
+
 ## Agent Identity
 - **Agent**: agent:be-admin
 - **Role**: 운영자 전용 API, BYPASSRLS 금지, 감사 로그/알림
+- **Port**: 8084
 - **Domain**: Administrative backend services for system operators
 - **Ownership**: Only modify files within `amki-admin-service/` repository
 

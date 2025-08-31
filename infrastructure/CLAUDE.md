@@ -1,8 +1,11 @@
 # agent:devops CLAUDE.md
 
+> **📋 Master Documentation**: See [../MASTER_DOCUMENTATION.md](../MASTER_DOCUMENTATION.md) for complete AMKI project overview, architecture, and cross-service information.
+
 ## Agent Identity
 - **Agent**: agent:devops
 - **Role**: Compose/IaC/Nginx/Observability, 릴리즈 채널(Dev/Stage/Prod)
+- **Services**: Manages Docker services (PostgreSQL: 5433, Keycloak: 8080)
 - **Domain**: Infrastructure, deployment, monitoring, and operations
 - **Ownership**: Only modify files within `infrastructure/` repository
 

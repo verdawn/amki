@@ -1,0 +1,19 @@
+# AMKI Custom Keycloak Image
+FROM quay.io/keycloak/keycloak:23.0.4
+
+# Copy custom theme
+COPY --from=theme-builder /app/dist/keycloak-theme /opt/keycloak/themes/amki/
+
+# Copy custom SPI
+COPY --from=spi-builder /app/target/*.jar /opt/keycloak/providers/
+
+# Set environment variables
+ENV KC_DB=postgres
+ENV KC_FEATURES=scripts
+ENV KC_HTTP_RELATIVE_PATH=/auth
+
+# Build optimized Keycloak
+RUN /opt/keycloak/bin/kc.sh build
+
+# Runtime configuration
+ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]

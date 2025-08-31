@@ -74,7 +74,6 @@ const response = await api.get('/words')
 ```
 docs/
 ├── README.md                    # 백엔드 문서
-├── FRONTEND_README.md           # 프론트엔드 가이드
 ├── BACKUP_GUIDE.md              # 백업 전략
 ├── REFACTORING_PLAN.md          # 기존 리팩토링 계획
 └── TESTING_CHECKLIST.md         # 테스트 체크리스트

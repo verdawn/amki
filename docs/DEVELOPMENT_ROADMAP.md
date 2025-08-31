@@ -160,7 +160,6 @@ type CustomAlgorithm struct {}
 ## 📝 관련 문서
 - [시스템 설계](DESIGN.md)
 - [백엔드 문서](README.md)
-- [프론트엔드 가이드](FRONTEND_README.md)
 - [백업 가이드](BACKUP_GUIDE.md)
 - [테스트 체크리스트](TESTING_CHECKLIST.md)
 

@@ -1,8 +1,11 @@
 # agent:llm CLAUDE.md
 
+> **📋 Master Documentation**: See [../MASTER_DOCUMENTATION.md](../MASTER_DOCUMENTATION.md) for complete AMKI project overview, architecture, and cross-service information.
+
 ## Agent Identity
 - **Agent**: agent:llm
 - **Role**: LLM 호출/RAG, PII 마스킹, rate limit/circuit breaker
+- **Port**: 8085
 - **Domain**: AI/ML services for content generation and processing
 - **Ownership**: Only modify files within `amki-llm-service/` repository
 

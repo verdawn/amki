@@ -4,12 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AMKI is an English vocabulary learning web application for Korean speakers, inspired by Anki, featuring spaced repetition flashcards. The project consists of:
+AMKI is an English vocabulary learning web application for Korean speakers, inspired by Anki, featuring spaced repetition flashcards. The project has evolved from a monolith to a microservices architecture (42% migration complete):
 
-- **Frontend**: Vite + React + TypeScript, TailwindCSS
-- **Backend**: Go with Gin framework
-- **Database**: SQLite3
-- **AI Integration**: Local LLM (gpt-oss:20b) for automatic word definitions
+- **Frontend**: Separated Admin/User UIs (React + TypeScript + TailwindCSS + Vite)
+- **Backend**: Microservices Architecture (Go + Gin framework)
+- **Database**: PostgreSQL 15 with Row Level Security (migrated from SQLite3)
+- **Authentication**: Keycloak with custom themes
+- **AI Integration**: Local LLM service (gpt-oss:20b) for automatic word definitions
+- **API Gateway**: BFF (Backend for Frontend) pattern with session management
 
 ## Key Features
 
@@ -59,26 +61,77 @@ This project is fully implemented and ready for use. All core features are worki
 
 ## Running the Application
 
-1. **Start Ollama** (make sure gpt-oss:20b model is available)
-2. **Start Backend**: `cd backend && go run cmd/server/main.go`
-3. **Start Frontend**: `cd frontend && npm run dev`
+### Current Microservices Architecture
 
-Access the app at http://localhost:5173
+1. **Start Infrastructure**: 
+   ```bash
+   cd infrastructure
+   docker-compose up -d  # PostgreSQL + Keycloak
+   ```
+
+2. **Start Microservices**:
+   ```bash
+   # User Service (port 8083)
+   cd amki-user-service
+   export DATABASE_URL="host=localhost port=5433 user=amki_user_service dbname=amki_main password=amki_user_service_2025 sslmode=disable TimeZone=Asia/Seoul"
+   go run cmd/server/main.go
+
+   # Admin Service (port 8084)
+   cd amki-admin-service
+   export DATABASE_URL="host=localhost port=5433 user=amki_admin_service dbname=amki_main password=amki_admin_service_2025 sslmode=disable TimeZone=Asia/Seoul"
+   go run cmd/server/main.go
+
+   # LLM Service (port 8085)
+   cd amki-llm-service
+   go run cmd/server/main.go
+
+   # BFF Service (port 8082)
+   cd amki-bff
+   go run cmd/server/main.go
+   ```
+
+3. **Start Frontend**:
+   ```bash
+   # Admin Frontend (port 5174)
+   cd amki-admin-frontend
+   npm run dev
+   
+   # User Frontend (TBD - migration in progress)
+   ```
+
+4. **Start Ollama** (make sure gpt-oss:20b model is available)
+
+### Access Points
+- **Admin Interface**: http://localhost:5174
+- **Keycloak Admin**: http://localhost:8080/auth/admin (admin/admin123)
+- **Legacy System**: http://localhost:5173 (during migration)
 
 ## Documentation Structure
 
-All project documentation is centralized in the `/docs/` directory:
+Project documentation is organized as follows:
 
-- **docs/README.md** - Backend documentation and API reference
-- **docs/FRONTEND_README.md** - Frontend setup and development guide
-- **docs/BACKUP_GUIDE.md** - Comprehensive backup strategies and procedures
-- **docs/BACKUP_PROCESS.md** - Operational backup processes and troubleshooting
-- **docs/REFACTORING_PLAN.md** - Frontend refactoring documentation and progress
-- **docs/WORD_MANAGEMENT_ANALYSIS.md** - 단어 관리 시스템 구현 분석 (NEW)
-- **docs/FUNCTIONALITY_TEST_REPORT.md** - Test reports and functionality verification
-- **docs/TESTING_CHECKLIST.md** - Manual testing procedures and checklists
-- **DESIGN.md** - High-level system design and architecture
-- **CLAUDE.md** - This file (project guidance for Claude Code)
+### 📋 Master Documentation
+- **[MASTER_DOCUMENTATION.md](MASTER_DOCUMENTATION.md)** - Comprehensive project overview for agents
+- **[CLAUDE.md](CLAUDE.md)** - This file (project guidance for Claude Code)
+- **[MICROSERVICES_STRATEGY.md](MICROSERVICES_STRATEGY.md)** - Microservices architecture strategy
+- **[MIGRATION_CHECKLIST.md](MIGRATION_CHECKLIST.md)** - Migration progress tracking
+
+### 🏗️ Service-Specific Agent Documentation
+- **[amki-bff/CLAUDE.md](amki-bff/CLAUDE.md)** - BFF service (API gateway & sessions)
+- **[amki-user-service/CLAUDE.md](amki-user-service/CLAUDE.md)** - User service documentation
+- **[amki-admin-service/CLAUDE.md](amki-admin-service/CLAUDE.md)** - Admin service documentation
+- **[amki-llm-service/CLAUDE.md](amki-llm-service/CLAUDE.md)** - LLM service documentation
+- **[infrastructure/CLAUDE.md](infrastructure/CLAUDE.md)** - Infrastructure documentation
+- **[shared-components/CLAUDE.md](shared-components/CLAUDE.md)** - Shared UI components
+- **[amki-shared/CLAUDE.md](amki-shared/CLAUDE.md)** - Shared Go modules
+
+### 📚 Development & Operations
+- **[docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md)** - Development roadmap and milestones
+- **[docs/CODE_REVIEW_REFACTORING_2025.md](docs/CODE_REVIEW_REFACTORING_2025.md)** - Code review findings
+- **[docs/archived/REFACTORING_PLAN_COMPLETED.md](docs/archived/REFACTORING_PLAN_COMPLETED.md)** - Completed frontend refactoring
+- **[docs/POSTGRESQL_BACKUP_GUIDE.md](docs/POSTGRESQL_BACKUP_GUIDE.md)** - PostgreSQL backup strategies and procedures
+- **[docs/TESTING_CHECKLIST.md](docs/TESTING_CHECKLIST.md)** - Manual testing procedures
+- **[tools/README.md](tools/README.md)** - Data processing tools guide
 
 ## Git Repository
 

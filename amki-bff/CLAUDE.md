@@ -1,10 +1,13 @@
 # agent:bff CLAUDE.md
 
+> **📋 Master Documentation**: See [../MASTER_DOCUMENTATION.md](../MASTER_DOCUMENTATION.md) for complete AMKI project overview, architecture, and cross-service information.
+
 ## Agent Identity
 - **Agent**: agent:bff
 - **Role**: HttpOnly 쿠키 세션, 토큰 갱신/회전, CSRF/Origin 검증
 - **Domain**: Backend for Frontend - secure session proxy
 - **Ownership**: Only modify files within `amki-bff/` repository
+- **Port**: 8082 (API Gateway & Session Management)
 
 ## Core Responsibilities
 - FE 세션 관리 및 토큰 프록시
