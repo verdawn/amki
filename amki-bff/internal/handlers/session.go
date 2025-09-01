@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"amki-bff/internal/csrf"
+	"amki-bff/internal/logger"
 	"amki-bff/internal/middleware"
 	"amki-bff/internal/session"
 	"amki-bff/pkg/keycloak"
@@ -26,9 +27,16 @@ func NewSessionHandler() *SessionHandler {
 }
 
 func (h *SessionHandler) Login(c *gin.Context) {
+	clientIP := c.ClientIP()
+	userAgent := c.GetHeader("User-Agent")
+	logger.Info("LOGIN_START: Initiating login flow | IP: %s | UserAgent: %s", clientIP, userAgent)
+
 	// Generate PKCE parameters
+	start := time.Now()
 	pkceData, err := keycloak.GeneratePKCE()
+	logger.Debug("PKCE generation took: %v", time.Since(start))
 	if err != nil {
+		logger.Error("PKCE generation failed: %v | IP: %s", err, clientIP)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate PKCE parameters"})
 		return
 	}
@@ -160,9 +168,13 @@ func (h *SessionHandler) Callback(c *gin.Context) {
 		claims,
 	)
 	if err != nil {
+		logger.Error("SESSION_CREATE_FAILED: %v | UserID: %s | Username: %s", err, userID, username)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create session"})
 		return
 	}
+
+	logger.LogAuth("LOGIN_SUCCESS", userID, userSession.SessionID, 
+		fmt.Sprintf("Username: %s, Email: %s, Roles: %v", username, email, roles))
 	
 	// Clean up temporary state session
 	h.sessionManager.DeleteSession(stateSessionID)
@@ -208,15 +220,22 @@ func (h *SessionHandler) Refresh(c *gin.Context) {
 	}
 	
 	// Refresh tokens with Keycloak
+	start := time.Now()
 	newTokens, err := h.keycloakClient.RefreshTokens(currentSession.RefreshToken)
+	duration := time.Since(start)
+	logger.LogKeycloak("TOKEN_REFRESH", "refresh_token", "", duration)
 	if err != nil {
-		log.Printf("Token refresh failed: %v", err)
+		logger.Error("TOKEN_REFRESH_FAILED: %v | SessionID: %s | UserID: %s | Duration: %v", 
+			err, sessionID, currentSession.UserID, duration)
 		// If refresh fails, session is invalid - delete it
 		h.sessionManager.DeleteSession(sessionID)
 		c.SetCookie("session_id", "", -1, "/", "", true, true)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "failed to refresh tokens"})
 		return
 	}
+
+	logger.LogAuth("TOKEN_REFRESHED", currentSession.UserID, sessionID, 
+		fmt.Sprintf("Duration: %v", duration))
 	
 	// Update session with new tokens
 	err = h.sessionManager.UpdateSessionTokens(
@@ -268,9 +287,16 @@ func (h *SessionHandler) Logout(c *gin.Context) {
 	currentSession, exists := h.sessionManager.GetSession(sessionID)
 	if exists && currentSession.RefreshToken != "" {
 		// Logout from Keycloak (best effort)
+		start := time.Now()
 		err := h.keycloakClient.LogoutUser(currentSession.RefreshToken)
+		duration := time.Since(start)
+		logger.LogKeycloak("LOGOUT", "logout", "", duration)
 		if err != nil {
-			log.Printf("Keycloak logout failed (continuing): %v", err)
+			logger.Warn("KEYCLOAK_LOGOUT_FAILED: %v | UserID: %s | SessionID: %s | Duration: %v", 
+				err, currentSession.UserID, sessionID, duration)
+		} else {
+			logger.LogAuth("KEYCLOAK_LOGOUT_SUCCESS", currentSession.UserID, sessionID, 
+				fmt.Sprintf("Duration: %v", duration))
 		}
 	}
 	

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"amki-bff/internal/session"
@@ -64,6 +65,29 @@ func SessionRequired() gin.HandlerFunc {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid session"})
 			c.Abort()
 			return
+		}
+
+		// Check if access token is about to expire (within 5 minutes)
+		tokenExpiry := currentSession.ExpiresAt
+		if time.Until(tokenExpiry) < 5*time.Minute {
+			// Token is expiring soon or expired, try to refresh
+			if currentSession.RefreshToken != "" {
+				// Refresh the token using Keycloak
+				newSession, err := globalSessionManager.RefreshSession(sessionID, currentSession.RefreshToken)
+				if err != nil {
+					// Refresh failed, session is invalid
+					globalSessionManager.DeleteSession(sessionID)
+					c.JSON(http.StatusUnauthorized, gin.H{"error": "session expired, please login again"})
+					c.Abort()
+					return
+				}
+				currentSession = newSession
+			} else {
+				// No refresh token, session is invalid
+				c.JSON(http.StatusUnauthorized, gin.H{"error": "session expired"})
+				c.Abort()
+				return
+			}
 		}
 
 		// Store session data in context

@@ -4,23 +4,47 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"amki-bff/internal/handlers"
+	"amki-bff/internal/logger"
 	"amki-bff/internal/middleware"
 	"amki-bff/internal/session"
 )
 
 func main() {
+	// Initialize detailed logging with file rotation
+	logDir := os.Getenv("LOG_DIR")
+	if logDir == "" {
+		logDir = "./logs"
+	}
+
+	// Initialize logger with 10MB max file size, keep 10 files
+	if err := logger.InitLogger(logDir, 10, 10); err != nil {
+		log.Fatalf("Failed to initialize logger: %v", err)
+	}
+	defer logger.Close()
+
+	logger.Info("=== AMKI BFF SERVICE STARTING ===")
+	logger.Info("Log directory: %s", logDir)
+
 	// Initialize session manager
 	sessionManager := session.NewManager()
 	sessionManager.StartCleanupGoroutine()
 	middleware.InitSessionManager(sessionManager)
+	logger.Info("Session manager initialized")
 	
 	r := gin.Default()
 
 	// Trust proxies (for production behind reverse proxy)
 	r.SetTrustedProxies([]string{"127.0.0.1", "::1"})
+
+	// Add detailed logging middleware (should be first)
+	r.Use(middleware.DetailedRequestLogger())
+	
+	// Add authentication-specific logging
+	r.Use(middleware.AuthenticationLogger())
 
 	// CORS middleware - specific origins only
 	r.Use(middleware.CORSMiddleware())
@@ -33,10 +57,26 @@ func main() {
 
 	// Health check
 	r.GET("/health", func(c *gin.Context) {
+		logger.Debug("Health check requested from %s", c.ClientIP())
 		c.JSON(http.StatusOK, gin.H{
 			"status":  "healthy",
 			"service": "AMKI BFF Service",
+			"timestamp": time.Now().Unix(),
 		})
+	})
+
+	// OpenAPI specification endpoint
+	r.GET("/openapi.json", func(c *gin.Context) {
+		logger.Debug("OpenAPI spec requested from %s", c.ClientIP())
+		yamlContent, err := os.ReadFile("openapi.yaml")
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "OpenAPI spec not found"})
+			return
+		}
+		
+		// Convert YAML to JSON (simplified - return YAML for now)
+		c.Header("Content-Type", "application/x-yaml")
+		c.Data(http.StatusOK, "application/x-yaml", yamlContent)
 	})
 
 	// Session management routes (no middleware needed)
@@ -53,34 +93,54 @@ func main() {
 	// Proxy routes to backend services
 	proxyHandler := handlers.NewProxyHandler()
 	
-	// User service proxy (with session validation)
+	// User service proxy (with session validation) - based on OpenAPI spec 8081
 	api := r.Group("/api")
 	api.Use(middleware.SessionRequired())
 	{
-		api.Any("/profile", proxyHandler.ProxyToUserService)
-		api.Any("/words", proxyHandler.ProxyToUserService)
-		api.Any("/words/*path", proxyHandler.ProxyToUserService)
-		api.Any("/decks", proxyHandler.ProxyToUserService)
-		api.Any("/decks/*path", proxyHandler.ProxyToUserService) 
-		api.Any("/study", proxyHandler.ProxyToUserService)
-		api.Any("/study/*path", proxyHandler.ProxyToUserService)
+		// Profile management
+		api.GET("/profile", proxyHandler.ProxyToUserService)
+		
+		// Study session management
+		api.GET("/study/due", proxyHandler.ProxyToUserService)
+		
+		// Word learning management
+		api.GET("/words", proxyHandler.ProxyToUserService)
+		api.POST("/words", proxyHandler.ProxyToUserService)
+		
+		// Analytics and learning stats
 		api.Any("/analytics/*path", proxyHandler.ProxyToUserService)
+		
+		// Auth info for frontend
+		api.GET("/auth/info", proxyHandler.ProxyToUserService)
 	}
 
-	// Admin service proxy (with admin session validation)
+	// Admin service proxy (with admin session validation) - based on OpenAPI spec 8082
 	adminAPI := r.Group("/admin/api")
 	adminAPI.Use(middleware.AdminSessionRequired())
 	{
-		adminAPI.Any("/profile", proxyHandler.ProxyToAdminService)
-		adminAPI.Any("/users/*path", proxyHandler.ProxyToAdminService)
-		adminAPI.Any("/words/*path", proxyHandler.ProxyToAdminService)
-		adminAPI.Any("/decks/*path", proxyHandler.ProxyToAdminService)
+		// Deck management
+		adminAPI.GET("/decks", proxyHandler.ProxyToAdminService)
+		
+		// User management
+		adminAPI.GET("/users", proxyHandler.ProxyToAdminService)
+		adminAPI.POST("/users", proxyHandler.ProxyToAdminService)
+		
+		// Word management
+		adminAPI.GET("/words", proxyHandler.ProxyToAdminService)
+		adminAPI.POST("/words", proxyHandler.ProxyToAdminService)
+		adminAPI.PUT("/words/:id", proxyHandler.ProxyToAdminService)
+		adminAPI.DELETE("/words/:id", proxyHandler.ProxyToAdminService)
 	}
 
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
+
+	logger.Info("BFF Server starting on port %s (external access enabled)", port)
+	logger.Info("Health endpoint: http://0.0.0.0:%s/health", port)
+	logger.Info("Authentication endpoints: /api/session/*")
+	logger.Info("=== SERVER READY ===")
 
 	log.Printf("BFF Server starting on port %s (external access enabled)", port)
 	log.Fatal(r.Run("0.0.0.0:" + port))

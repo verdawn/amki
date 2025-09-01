@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+	
+	"amki-bff/pkg/keycloak"
 )
 
 type Session struct {
@@ -24,6 +26,7 @@ type Session struct {
 	PKCEVerifier  string                 `json:"-"` // Store for token exchange
 	PKCEState     string                 `json:"-"` // Store for state validation
 	Claims        map[string]interface{} `json:"-"` // Store full token claims
+	LastIntrospect time.Time             `json:"-"` // Last introspection check
 }
 
 type Manager struct {
@@ -57,19 +60,20 @@ func (m *Manager) CreateSession(userID, username, email, orgID string, roles []s
 	}
 	
 	session := &Session{
-		SessionID:    sessionID,
-		UserID:       userID,
-		Username:     username,
-		Email:        email,
-		OrgID:        orgID,
-		Roles:        roles,
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
-		IDToken:      idToken,
-		ExpiresAt:    time.Now().Add(time.Hour), // 1 hour default
-		LastActivity: time.Now(),
-		CreatedAt:    time.Now(),
-		Claims:       claims,
+		SessionID:      sessionID,
+		UserID:         userID,
+		Username:       username,
+		Email:          email,
+		OrgID:          orgID,
+		Roles:          roles,
+		AccessToken:    accessToken,
+		RefreshToken:   refreshToken,
+		IDToken:        idToken,
+		ExpiresAt:      time.Now().Add(time.Hour), // 1 hour default
+		LastActivity:   time.Now(),
+		CreatedAt:      time.Now(),
+		Claims:         claims,
+		// LastIntrospect: zero value - will trigger first introspection check
 	}
 	
 	m.mutex.Lock()
@@ -79,7 +83,7 @@ func (m *Manager) CreateSession(userID, username, email, orgID string, roles []s
 	return session, nil
 }
 
-// GetSession retrieves a session by ID
+// GetSession retrieves a session by ID and validates token with Keycloak
 func (m *Manager) GetSession(sessionID string) (*Session, bool) {
 	m.mutex.RLock()
 	session, exists := m.sessions[sessionID]
@@ -93,6 +97,22 @@ func (m *Manager) GetSession(sessionID string) (*Session, bool) {
 	if time.Now().After(session.ExpiresAt) {
 		m.DeleteSession(sessionID)
 		return nil, false
+	}
+	
+	// Validate token with Keycloak introspection (check if revoked)
+	// Only check every 30 seconds to avoid performance issues
+	timeSinceLastCheck := time.Since(session.LastIntrospect)
+	
+	if session.AccessToken != "" && timeSinceLastCheck > 30*time.Second {
+		keycloakClient := keycloak.NewClient()
+		introspectResp, err := keycloakClient.IntrospectToken(session.AccessToken)
+		if err != nil || !introspectResp.Active {
+			// Token is revoked or invalid, delete session
+			m.DeleteSession(sessionID)
+			return nil, false
+		}
+		// Update last introspection time
+		session.LastIntrospect = time.Now()
 	}
 	
 	// Update last activity
@@ -140,6 +160,35 @@ func (m *Manager) ExtendSession(sessionID string, duration time.Duration) error 
 	session.LastActivity = time.Now()
 	
 	return nil
+}
+
+// RefreshSession refreshes tokens using Keycloak
+func (m *Manager) RefreshSession(sessionID, refreshToken string) (*Session, error) {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	
+	session, exists := m.sessions[sessionID]
+	if !exists {
+		return nil, fmt.Errorf("session not found")
+	}
+	
+	// Call Keycloak to refresh token
+	keycloakClient := keycloak.NewClient()
+	tokenResp, err := keycloakClient.RefreshTokens(refreshToken)
+	if err != nil {
+		// Token refresh failed, delete the session
+		delete(m.sessions, sessionID)
+		return nil, fmt.Errorf("token refresh failed: %w", err)
+	}
+	
+	// Update session with new tokens
+	session.AccessToken = tokenResp.AccessToken
+	session.RefreshToken = tokenResp.RefreshToken
+	session.IDToken = tokenResp.IdToken
+	session.ExpiresAt = time.Now().Add(time.Duration(tokenResp.ExpiresIn) * time.Second)
+	session.LastActivity = time.Now()
+	
+	return session, nil
 }
 
 // StorePKCEData stores PKCE parameters for OAuth flow

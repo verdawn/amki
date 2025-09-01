@@ -7,8 +7,10 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"amki-bff/internal/logger"
 )
 
 type ProxyHandler struct {
@@ -42,12 +44,25 @@ func (h *ProxyHandler) ProxyToAdminService(c *gin.Context) {
 }
 
 func (h *ProxyHandler) proxyRequest(c *gin.Context, targetURL string, isAdmin bool) {
+	start := time.Now()
+	userID := c.GetString("user_id")
+	username := c.GetString("username")
+	clientIP := c.ClientIP()
+
 	// Build target URL
 	path := c.Request.URL.Path
 	if isAdmin {
 		// Remove /admin prefix for backend routing
 		path = strings.TrimPrefix(path, "/admin")
 	}
+
+	serviceType := "user-service"
+	if isAdmin {
+		serviceType = "admin-service"
+	}
+
+	logger.Debug("PROXY_START: %s -> %s %s | User: %s (%s) | IP: %s", 
+		serviceType, c.Request.Method, path, username, userID, clientIP)
 	
 	targetPath := targetURL + path
 	if c.Request.URL.RawQuery != "" {
@@ -109,12 +124,18 @@ func (h *ProxyHandler) proxyRequest(c *gin.Context, targetURL string, isAdmin bo
 
 	// Make request
 	client := &http.Client{}
+	reqStart := time.Now()
 	resp, err := client.Do(req)
+	reqDuration := time.Since(reqStart)
 	if err != nil {
+		logger.Error("PROXY_REQUEST_FAILED: %v | Service: %s | Path: %s | User: %s | Duration: %v", 
+			err, serviceType, path, userID, reqDuration)
 		c.JSON(http.StatusBadGateway, gin.H{"error": "backend service unavailable"})
 		return
 	}
 	defer resp.Body.Close()
+
+	logger.Debug("PROXY_RESPONSE: %s | Status: %d | Duration: %v", serviceType, resp.StatusCode, reqDuration)
 
 	// Copy response headers
 	for key, values := range resp.Header {
@@ -131,4 +152,14 @@ func (h *ProxyHandler) proxyRequest(c *gin.Context, targetURL string, isAdmin bo
 	}
 
 	c.Data(resp.StatusCode, resp.Header.Get("Content-Type"), respBody)
+
+	// Log final proxy result
+	totalDuration := time.Since(start)
+	logger.LogProxy(serviceType, c.Request.Method, path, userID, resp.StatusCode, totalDuration)
+
+	// Log slow proxy requests
+	if totalDuration > 2*time.Second {
+		logger.Warn("SLOW_PROXY: %s %s -> %s | User: %s | Duration: %v | Status: %d", 
+			c.Request.Method, path, serviceType, userID, totalDuration, resp.StatusCode)
+	}
 }

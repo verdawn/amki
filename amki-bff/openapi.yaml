@@ -1,0 +1,502 @@
+openapi: 3.0.3
+info:
+  title: AMKI BFF API
+  description: Backend for Frontend service providing secure session management and API proxying for AMKI English vocabulary learning platform
+  version: 1.0.0
+  contact:
+    name: AMKI Development Team
+    url: https://github.com/amki-project/amki-bff
+
+servers:
+  - url: http://192.168.0.202:8080
+    description: Development server
+
+security:
+  - SessionAuth: []
+
+components:
+  securitySchemes:
+    SessionAuth:
+      type: apiKey
+      in: cookie
+      name: session_id
+      description: HttpOnly session cookie for authentication
+
+  schemas:
+    LoginResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Login initiated"
+        redirect_url:
+          type: string
+          example: "http://192.168.0.202:8180/realms/amki/protocol/openid-connect/auth?..."
+
+    SessionStatus:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+        user_id:
+          type: string
+        username:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Check if BFF service is running
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  service:
+                    type: string
+                    example: "AMKI BFF Service"
+                  status:
+                    type: string
+                    example: "healthy"
+                  timestamp:
+                    type: integer
+
+  # Session Management Endpoints
+  /api/session/login:
+    post:
+      tags:
+        - Authentication
+      summary: Initiate login
+      description: Start OAuth2 PKCE login flow with Keycloak
+      security: []
+      responses:
+        '200':
+          description: Login initiated, redirect to Keycloak
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/session/callback:
+    get:
+      tags:
+        - Authentication
+      summary: OAuth callback
+      description: Handle OAuth2 callback from Keycloak
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: true
+          description: Authorization code from Keycloak
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          description: OAuth state parameter
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to frontend with session established
+        '400':
+          description: Invalid authorization code or state
+        '500':
+          description: Token exchange failed
+
+  /api/session/refresh:
+    post:
+      tags:
+        - Authentication
+      summary: Refresh session
+      description: Refresh user session and tokens
+      responses:
+        '200':
+          description: Session refreshed successfully
+        '401':
+          description: Invalid session or refresh token
+        '500':
+          description: Refresh failed
+
+  /api/session/logout:
+    post:
+      tags:
+        - Authentication
+      summary: Logout
+      description: Logout user from both BFF and Keycloak
+      responses:
+        '200':
+          description: Logout successful
+        '500':
+          description: Logout failed
+
+  /api/session/status:
+    get:
+      tags:
+        - Authentication
+      summary: Get session status
+      description: Check current authentication status
+      security: []
+      responses:
+        '200':
+          description: Session status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionStatus'
+
+  # User Service Proxy Endpoints
+  /api/profile:
+    get:
+      tags:
+        - User Service
+      summary: Get user profile
+      description: Proxy to user service - get current user's profile
+      responses:
+        '200':
+          description: User profile data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user_id:
+                    type: string
+                  email:
+                    type: string
+                  org_id:
+                    type: string
+        '401':
+          description: Unauthorized - session required
+        '502':
+          description: Backend service unavailable
+
+  /api/study/due:
+    get:
+      tags:
+        - User Service
+      summary: Get due study cards
+      description: Proxy to user service - get cards due for study
+      responses:
+        '200':
+          description: Due study cards
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+        '401':
+          description: Unauthorized - session required
+        '502':
+          description: Backend service unavailable
+
+  /api/words:
+    get:
+      tags:
+        - User Service
+      summary: Get user words
+      description: Proxy to user service - get user's word list
+      responses:
+        '200':
+          description: User's word list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+        '401':
+          description: Unauthorized - session required
+        '502':
+          description: Backend service unavailable
+
+    post:
+      tags:
+        - User Service
+      summary: Add new word
+      description: Proxy to user service - add new word to user's collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                word:
+                  type: string
+                definitions:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: Word added successfully
+        '400':
+          description: Invalid word data
+        '401':
+          description: Unauthorized - session required
+        '502':
+          description: Backend service unavailable
+
+  /api/auth/info:
+    get:
+      tags:
+        - User Service
+      summary: Get auth info
+      description: Proxy to user service - get authentication information
+      responses:
+        '200':
+          description: Authentication information
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          description: Unauthorized - session required
+        '502':
+          description: Backend service unavailable
+
+  # Admin Service Proxy Endpoints
+  /admin/api/decks:
+    get:
+      tags:
+        - Admin Service
+      summary: Get all decks
+      description: Proxy to admin service - get list of all decks (admin only)
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            example: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            example: 20
+      responses:
+        '200':
+          description: List of all decks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+        '401':
+          description: Unauthorized - admin session required
+        '403':
+          description: Forbidden - admin role required
+        '502':
+          description: Backend service unavailable
+
+  /admin/api/users:
+    get:
+      tags:
+        - Admin Service
+      summary: Get all users
+      description: Proxy to admin service - get list of all users (admin only)
+      responses:
+        '200':
+          description: List of all users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+        '401':
+          description: Unauthorized - admin session required
+        '403':
+          description: Forbidden - admin role required
+        '502':
+          description: Backend service unavailable
+
+    post:
+      tags:
+        - Admin Service
+      summary: Create new user
+      description: Proxy to admin service - create new user (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                username:
+                  type: string
+                roles:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: User created successfully
+        '400':
+          description: Invalid user data
+        '401':
+          description: Unauthorized - admin session required
+        '403':
+          description: Forbidden - admin role required
+        '502':
+          description: Backend service unavailable
+
+  /admin/api/words:
+    get:
+      tags:
+        - Admin Service
+      summary: Get all words
+      description: Proxy to admin service - get list of all words (admin only)
+      responses:
+        '200':
+          description: List of all words
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+        '401':
+          description: Unauthorized - admin session required
+        '403':
+          description: Forbidden - admin role required
+        '502':
+          description: Backend service unavailable
+
+    post:
+      tags:
+        - Admin Service
+      summary: Create new word
+      description: Proxy to admin service - create new word (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                word:
+                  type: string
+                definitions:
+                  type: array
+                  items:
+                    type: string
+                pos:
+                  type: string
+      responses:
+        '201':
+          description: Word created successfully
+        '400':
+          description: Invalid word data
+        '401':
+          description: Unauthorized - admin session required
+        '403':
+          description: Forbidden - admin role required
+        '502':
+          description: Backend service unavailable
+
+  /admin/api/words/{id}:
+    put:
+      tags:
+        - Admin Service
+      summary: Update word
+      description: Proxy to admin service - update existing word (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Word ID
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                word:
+                  type: string
+                definitions:
+                  type: array
+                  items:
+                    type: string
+                pos:
+                  type: string
+      responses:
+        '200':
+          description: Word updated successfully
+        '400':
+          description: Invalid word data
+        '401':
+          description: Unauthorized - admin session required
+        '403':
+          description: Forbidden - admin role required
+        '404':
+          description: Word not found
+        '502':
+          description: Backend service unavailable
+
+    delete:
+      tags:
+        - Admin Service
+      summary: Delete word
+      description: Proxy to admin service - delete word (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Word ID
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Word deleted successfully
+        '401':
+          description: Unauthorized - admin session required
+        '403':
+          description: Forbidden - admin role required
+        '404':
+          description: Word not found
+        '502':
+          description: Backend service unavailable
+
+tags:
+  - name: Health
+    description: Service health endpoints
+  - name: Authentication
+    description: Session and authentication management
+  - name: User Service
+    description: Proxied endpoints for user service (8081)
+  - name: Admin Service
+    description: Proxied endpoints for admin service (8082)
