@@ -324,8 +324,8 @@ func GetLearningAnalytics(c *gin.Context) {
 	var studiedWords int64
 	var masteredWords int64
 	
-	database.DB.Model(&models.UserWord{}).Where("user_id = ?", userID).Count(&studiedWords)
-	database.DB.Model(&models.UserWord{}).Where("user_id = ? AND mastery_level >= 8", userID).Count(&masteredWords)
+	database.DB.Model(&models.UserWord{}).Where("keycloak_user_id = ?", userID).Count(&studiedWords)
+	database.DB.Model(&models.UserWord{}).Where("keycloak_user_id = ? AND mastery_level >= 8", userID).Count(&masteredWords)
 	database.DB.Model(&models.Word{}).Count(&totalWords)
 
 	// Get category breakdown
@@ -334,8 +334,8 @@ func GetLearningAnalytics(c *gin.Context) {
 		Select("wm.category, COUNT(*) as word_count, AVG(ls.mastery_score) as avg_mastery").
 		Joins("JOIN words w ON uw.word_id = w.id").
 		Joins("LEFT JOIN word_metadata wm ON w.id = wm.word_id").
-		Joins("LEFT JOIN learning_stats ls ON uw.user_id = ls.user_id AND uw.word_id = ls.word_id").
-		Where("uw.user_id = ? AND wm.category IS NOT NULL", userID).
+		Joins("LEFT JOIN learning_stats ls ON uw.keycloak_user_id = ls.keycloak_user_id AND uw.word_id = ls.word_id").
+		Where("uw.keycloak_user_id = ? AND wm.category IS NOT NULL", userID).
 		Group("wm.category").
 		Find(&categoryStats)
 
@@ -345,7 +345,7 @@ func GetLearningAnalytics(c *gin.Context) {
 	database.DB.Table("learning_stats ls").
 		Select("w.word, ls.mastery_score, ls.last_reviewed").
 		Joins("JOIN words w ON ls.word_id = w.id").
-		Where("ls.user_id = ? AND ls.last_reviewed IS NOT NULL", userID).
+		Where("ls.keycloak_user_id = ? AND ls.last_reviewed IS NOT NULL", userID).
 		Order("ls.last_reviewed DESC").
 		Limit(10).
 		Find(&recentProgress)

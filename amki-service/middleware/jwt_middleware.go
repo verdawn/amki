@@ -10,11 +10,13 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"amki-backend/utils"
+	"amki-backend/pkg/keycloak"
 )
 
 func min(a, b int) int {
@@ -44,10 +46,19 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
+type IntrospectionCacheEntry struct {
+	IsActive      bool
+	LastChecked   time.Time
+}
+
 var (
-	jwksCache     *JWKS
-	jwksCacheTime time.Time
-	cacheDuration = 5 * time.Minute
+	jwksCache               *JWKS
+	jwksCacheTime          time.Time
+	cacheDuration          = 5 * time.Minute
+	introspectionCache     = make(map[string]*IntrospectionCacheEntry)
+	introspectionCacheMutex sync.RWMutex
+	introspectionCacheTTL  = 30 * time.Second
+	keycloakClient         *keycloak.Client
 )
 
 // JWTMiddleware validates JWT tokens from Keycloak
@@ -76,6 +87,22 @@ func JWTMiddleware() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+
+		// Check token introspection (revocation status) with caching
+		if !isTokenActiveWithCache(tokenString) {
+			utils.LogError("jwt_auth", "token_introspection", fmt.Errorf("token is revoked"), claims.PreferredName)
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Token has been revoked"})
+			c.Abort()
+			return
+		}
+		
+		// Log successful introspection check
+		utils.Logger.WithFields(map[string]interface{}{
+			"user": claims.PreferredName,
+			"org_id": claims.OrgId,
+			"component": "jwt_auth",
+			"action": "token_introspection_success",
+		}).Info("Token introspection passed")
 
 		// Set user context - use JTI as fallback if Subject is empty
 		userID := claims.Subject
@@ -274,4 +301,76 @@ func OptionalJWTMiddleware() gin.HandlerFunc {
 		}
 		c.Next()
 	})
+}
+
+// isTokenActiveWithCache checks if token is active with 30-second caching
+func isTokenActiveWithCache(tokenString string) bool {
+	// Check cache first
+	introspectionCacheMutex.RLock()
+	if entry, exists := introspectionCache[tokenString]; exists {
+		// Use cache if it's not expired
+		if time.Since(entry.LastChecked) < introspectionCacheTTL {
+			introspectionCacheMutex.RUnlock()
+			utils.Logger.WithFields(map[string]interface{}{
+				"component": "jwt_auth",
+				"action": "token_introspection_cache_hit",
+				"is_active": entry.IsActive,
+			}).Debug("Token introspection cache hit")
+			return entry.IsActive
+		}
+	}
+	introspectionCacheMutex.RUnlock()
+
+	// Initialize keycloak client if needed
+	if keycloakClient == nil {
+		keycloakClient = keycloak.NewClient()
+	}
+
+	// Perform actual introspection
+	utils.Logger.WithFields(map[string]interface{}{
+		"component": "jwt_auth",
+		"action": "token_introspection_request",
+	}).Debug("Performing Keycloak token introspection")
+	
+	introspectResp, err := keycloakClient.IntrospectToken(tokenString)
+	isActive := false
+	
+	if err == nil && introspectResp != nil {
+		isActive = introspectResp.Active
+		utils.Logger.WithFields(map[string]interface{}{
+			"component": "jwt_auth",
+			"action": "token_introspection_response",
+			"is_active": isActive,
+			"username": introspectResp.Username,
+		}).Debug("Keycloak introspection response")
+	} else {
+		utils.Logger.WithFields(map[string]interface{}{
+			"component": "jwt_auth",
+			"action": "token_introspection_error",
+			"error": err.Error(),
+		}).Warn("Token introspection failed")
+	}
+
+	// Update cache
+	introspectionCacheMutex.Lock()
+	introspectionCache[tokenString] = &IntrospectionCacheEntry{
+		IsActive:    isActive,
+		LastChecked: time.Now(),
+	}
+	introspectionCacheMutex.Unlock()
+
+	return isActive
+}
+
+// cleanupIntrospectionCache removes expired entries from the cache
+func cleanupIntrospectionCache() {
+	introspectionCacheMutex.Lock()
+	defer introspectionCacheMutex.Unlock()
+	
+	now := time.Now()
+	for token, entry := range introspectionCache {
+		if now.Sub(entry.LastChecked) > introspectionCacheTTL*2 { // Remove after 60 seconds
+			delete(introspectionCache, token)
+		}
+	}
 }
