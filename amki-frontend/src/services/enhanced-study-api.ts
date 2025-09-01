@@ -1,5 +1,5 @@
 // Enhanced Study API service for improved spaced repetition
-const API_BASE_URL = 'http://localhost:8081';
+const API_BASE_URL = 'http://192.168.0.202:8080'; // BFF endpoint
 
 export interface StudyStatistics {
   total_words: number;

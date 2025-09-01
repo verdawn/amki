@@ -60,8 +60,18 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
   
   // Debounce timer ref
   const debounceTimer = useRef<number | null>(null)
+  // AbortController ref to cancel previous requests
+  const abortControllerRef = useRef<AbortController | null>(null)
 
   const fetchWords = async (page?: number) => {
+    // Cancel previous request if still pending
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+    }
+    
+    // Create new abort controller
+    const abortController = new AbortController()
+    abortControllerRef.current = abortController
     setIsLoading(true)
     
     const targetPage = page || currentPage
@@ -84,9 +94,11 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
       }
       
       const response = await fetch(`${import.meta.env.VITE_API_URL}/api/words?${params.toString()}`, {
+        credentials: 'include',
         headers: {
-          'Authorization': `Bearer ${token}`
-        }
+          'Content-Type': 'application/json'
+        },
+        signal: abortController.signal
       })
 
       if (response.ok) {
@@ -109,7 +121,23 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
             return item
           })
           
-          setWords(processedWords)
+          // 중복 ID 체크 및 디버깅
+          const idCounts = new Map()
+          processedWords.forEach(word => {
+            const count = idCounts.get(word.id) || 0
+            idCounts.set(word.id, count + 1)
+          })
+          
+          const duplicates = Array.from(idCounts.entries()).filter(([id, count]) => count > 1)
+          if (duplicates.length > 0) {
+            console.error('❌ Duplicate word IDs found:', duplicates)
+            console.error('Raw API response:', data)
+          }
+          
+          // 중복 제거
+          const uniqueWords = Array.from(new Map(processedWords.map(word => [word.id, word])).values())
+          
+          setWords(uniqueWords)
           setTotalWords(data.total || 0)
           setTotalPages(data.totalPages || 1)
         } else if (Array.isArray(data)) {
@@ -127,35 +155,45 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
         setError('Failed to fetch words')
       }
     } catch (error) {
+      // Ignore aborted requests
+      if (error instanceof Error && error.name === 'AbortError') {
+        console.log('Request aborted')
+        return
+      }
       setError('Network error')
     } finally {
       setIsLoading(false)
     }
   }
 
-  // Initial load and page changes
+  // Unified effect for all API calls with request deduplication
   useEffect(() => {
-    fetchWords()
-  }, [currentPage, token])
-  
-  // Debounced search effect - only for search and filter changes
-  useEffect(() => {
+    // Clear existing timer
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current)
     }
     
-    debounceTimer.current = setTimeout(() => {
-      // Reset to page 1 when filters change
-      setCurrentPage(1)
-      fetchWords(1)
-    }, 500) // 500ms delay
+    // For filter changes, debounce the request
+    if (searchTerm || filterWordType || filterCategory) {
+      debounceTimer.current = setTimeout(() => {
+        // Only reset to page 1 if we're not already on page 1
+        if (currentPage !== 1) {
+          setCurrentPage(1)
+        } else {
+          fetchWords(1)
+        }
+      }, 500) // 500ms delay
+    } else {
+      // For page changes without filters, immediate request
+      fetchWords(currentPage)
+    }
     
     return () => {
       if (debounceTimer.current) {
         clearTimeout(debounceTimer.current)
       }
     }
-  }, [searchTerm, filterWordType, filterCategory])
+  }, [currentPage, searchTerm, filterWordType, filterCategory, token])
 
 
   const toggleWordExpansion = (wordId: number) => {
@@ -204,11 +242,11 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
   const saveEdit = async (wordId: number) => {
     try {
       // Update basic word information
-      const response = await fetch(`http://localhost:8081/api/words/${wordId}`, {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/words/${wordId}`, {
         method: 'PUT',
+        credentials: 'include',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           korean_def: editForm.korean_def,
@@ -262,10 +300,11 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
     if (!confirm('정말로 이 단어를 삭제하시겠습니까?')) return
 
     try {
-      const response = await fetch(`http://localhost:8081/api/words/${wordId}`, {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/words/${wordId}`, {
         method: 'DELETE',
+        credentials: 'include',
         headers: {
-          'Authorization': `Bearer ${token}`
+          'Content-Type': 'application/json'
         }
       })
 
@@ -337,11 +376,6 @@ const WordManager: React.FC<WordManagerProps> = ({ token }) => {
 
   // No need for client-side filtering anymore - server handles it
   // Words are already filtered and paginated from the server
-
-  // Reset to first page when filters change
-  useEffect(() => {
-    setCurrentPage(1)
-  }, [searchTerm, filterWordType, filterCategory])
 
   const clearFilters = () => {
     setSearchTerm('')

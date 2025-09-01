@@ -14,8 +14,8 @@ class ApiClient {
   private defaultHeaders: HeadersInit
 
   /**
-   * Creates a new API client instance
-   * @param baseURL - Base URL for API requests, defaults to environment variable
+   * Creates a new API client instance for BFF communication
+   * @param baseURL - BFF URL, defaults to environment variable
    */
   constructor(baseURL: string = API_BASE_URL) {
     this.baseURL = baseURL
@@ -24,9 +24,9 @@ class ApiClient {
     }
   }
 
+  // BFF uses session cookies, no need for Authorization headers
   private getAuthHeaders(token?: string): HeadersInit {
-    if (!token) return {}
-    return { Authorization: `Bearer ${token}` }
+    return {} // BFF handles authentication via session cookies
   }
 
   private buildURL(endpoint: string, params?: Record<string, any>): string {
@@ -52,6 +52,7 @@ class ApiClient {
     
     const response = await fetch(url, {
       ...restOptions,
+      credentials: 'include', // Include session cookies for BFF authentication
       headers: {
         ...this.defaultHeaders,
         ...this.getAuthHeaders(token),
@@ -119,6 +120,7 @@ class ApiClient {
     const response = await fetch(`${this.baseURL}${endpoint}`, {
       ...restOptions,
       method: 'POST',
+      credentials: 'include', // Include session cookies for BFF authentication
       headers: {
         ...this.getAuthHeaders(token),
         ...headers,

@@ -27,14 +27,13 @@ interface UpdateWordMetadataRequest {
   language_origin?: string;
 }
 
-const API_BASE_URL = 'http://localhost:8081';
+const API_BASE_URL = 'http://192.168.0.202:8080'; // BFF endpoint
 
 export class EnhancedWordAPI {
   private static getAuthHeaders(): HeadersInit {
-    const token = localStorage.getItem('amki_token');
+    // BFF uses session cookies, no token needed
     return {
-      'Content-Type': 'application/json',
-      'Authorization': token ? `Bearer ${token}` : ''
+      'Content-Type': 'application/json'
     };
   }
 

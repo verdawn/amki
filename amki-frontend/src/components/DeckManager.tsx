@@ -171,10 +171,8 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
 
   const fetchWords = async () => {
     try {
-      const response = await fetch('http://localhost:8081/api/words', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+      const response = await fetch('http://192.168.0.202:8080/api/words', {
+        credentials: 'include'
       })
 
       if (response.ok) {
@@ -188,10 +186,8 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
 
   const fetchDeckDetails = async (deckId: number) => {
     try {
-      const response = await fetch(`http://localhost:8081/api/decks/${deckId}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+      const response = await fetch(`http://192.168.0.202:8080/admin/api/decks`, {
+        credentials: 'include'
       })
 
       if (response.ok) {
@@ -207,13 +203,13 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
 
   const addWordToDeck = async (deckId: number, wordId: number) => {
     try {
-      const response = await fetch(`http://localhost:8081/api/decks/${deckId}/words`, {
+      const response = await fetch(`http://192.168.0.202:8080/admin/api/decks`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ word_id: wordId })
+        body: JSON.stringify({ deck_id: deckId, word_id: wordId })
       })
 
       if (response.ok) {
@@ -230,11 +226,13 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
 
   const removeWordFromDeck = async (deckId: number, wordId: number) => {
     try {
-      const response = await fetch(`http://localhost:8081/api/decks/${deckId}/words/${wordId}`, {
+      const response = await fetch(`http://192.168.0.202:8080/admin/api/decks`, {
         method: 'DELETE',
+        credentials: 'include',
         headers: {
-          'Authorization': `Bearer ${token}`
-        }
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ deck_id: deckId, word_id: wordId })
       })
 
       if (response.ok) {
@@ -251,11 +249,9 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
     if (!confirm('Are you sure you want to delete this deck?')) return
 
     try {
-      const response = await fetch(`http://localhost:8081/api/decks/${deckId}`, {
+      const response = await fetch(`http://192.168.0.202:8080/admin/api/decks/${deckId}`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        credentials: 'include'
       })
 
       if (response.ok) {
