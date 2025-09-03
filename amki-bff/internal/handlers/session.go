@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"amki-bff/internal/csrf"
 	"amki-bff/internal/logger"
 	"amki-bff/internal/middleware"
 	"amki-bff/internal/session"
@@ -92,7 +91,43 @@ func (h *SessionHandler) Callback(c *gin.Context) {
 	log.Printf("Callback received - code: %s, state: %s, error: %s", codeSnippet, state, errorParam)
 	
 	if errorParam != "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("OAuth error: %s", errorParam)})
+		// Handle OAuth errors (e.g., temporarily_unavailable, authentication_expired)
+		log.Printf("OAuth error received: %s", errorParam)
+		
+		// Clear the old state cookie
+		c.SetCookie("oauth_state", "", -1, "/", "", false, true)
+		
+		// Generate new PKCE data for fresh login
+		log.Printf("Starting new login flow due to OAuth error: %s", errorParam)
+		pkceData, err := keycloak.GeneratePKCE()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate PKCE"})
+			return
+		}
+		
+		// Create temporary session with PKCE data
+		tempSession, err := h.sessionManager.CreateSession("", "", "", "", nil, "", "", "", nil)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create session"})
+			return
+		}
+		
+		// Store PKCE data in session
+		err = h.sessionManager.StorePKCEData(tempSession.SessionID, pkceData.CodeVerifier, pkceData.State)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store PKCE data"})
+			return
+		}
+		
+		// Set state cookie for validation
+		c.SetSameSite(http.SameSiteLaxMode)
+		c.SetCookie("oauth_state", tempSession.SessionID, 600, "/", "", false, true)
+		
+		// Get Keycloak authorization URL
+		authURL := h.keycloakClient.GetAuthorizationURL(pkceData)
+		
+		// Redirect directly to Keycloak
+		c.Redirect(http.StatusFound, authURL)
 		return
 	}
 	
@@ -105,7 +140,39 @@ func (h *SessionHandler) Callback(c *gin.Context) {
 	stateSessionID, err := c.Cookie("oauth_state")
 	if err != nil {
 		log.Printf("Missing state cookie: %v", err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "missing state cookie"})
+		// No state cookie, start fresh login
+		log.Printf("Starting new login flow due to missing state cookie")
+		
+		// Generate new PKCE data for fresh login
+		pkceData, err := keycloak.GeneratePKCE()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate PKCE"})
+			return
+		}
+		
+		// Create temporary session with PKCE data
+		tempSession, err := h.sessionManager.CreateSession("", "", "", "", nil, "", "", "", nil)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create session"})
+			return
+		}
+		
+		// Store PKCE data in session
+		err = h.sessionManager.StorePKCEData(tempSession.SessionID, pkceData.CodeVerifier, pkceData.State)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store PKCE data"})
+			return
+		}
+		
+		// Set state cookie for validation
+		c.SetSameSite(http.SameSiteLaxMode)
+		c.SetCookie("oauth_state", tempSession.SessionID, 600, "/", "", false, true)
+		
+		// Get Keycloak authorization URL
+		authURL := h.keycloakClient.GetAuthorizationURL(pkceData)
+		
+		// Redirect directly to Keycloak
+		c.Redirect(http.StatusFound, authURL)
 		return
 	}
 	
@@ -115,7 +182,42 @@ func (h *SessionHandler) Callback(c *gin.Context) {
 	codeVerifier, expectedState, err := h.sessionManager.GetPKCEData(stateSessionID)
 	if err != nil {
 		log.Printf("Failed to get PKCE data for session %s: %v", stateSessionID, err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid state"})
+		// OAuth session expired, redirect to new login
+		log.Printf("OAuth session expired, starting new login flow")
+		
+		// Clear the old state cookie
+		c.SetCookie("oauth_state", "", -1, "/", "", false, true)
+		
+		// Generate new PKCE data for fresh login
+		pkceData, err := keycloak.GeneratePKCE()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate PKCE"})
+			return
+		}
+		
+		// Create temporary session with PKCE data
+		tempSession, err := h.sessionManager.CreateSession("", "", "", "", nil, "", "", "", nil)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create session"})
+			return
+		}
+		
+		// Store PKCE data in session
+		err = h.sessionManager.StorePKCEData(tempSession.SessionID, pkceData.CodeVerifier, pkceData.State)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store PKCE data"})
+			return
+		}
+		
+		// Set state cookie for validation
+		c.SetSameSite(http.SameSiteLaxMode)
+		c.SetCookie("oauth_state", tempSession.SessionID, 600, "/", "", false, true)
+		
+		// Get Keycloak authorization URL
+		authURL := h.keycloakClient.GetAuthorizationURL(pkceData)
+		
+		// Redirect directly to Keycloak
+		c.Redirect(http.StatusFound, authURL)
 		return
 	}
 	
@@ -326,27 +428,19 @@ func (h *SessionHandler) clearAllCookies(c *gin.Context) {
 	}
 }
 
-// setCSRFTokens generates and sets CSRF tokens for double submit pattern
+// setCSRFTokens generates and sets CSRF tokens
 func setCSRFTokens(c *gin.Context) error {
-	cookieToken, headerToken, err := csrf.GenerateDoubleSubmitToken()
+	// Get session ID from cookie
+	sessionID, err := c.Cookie("session_id")
 	if err != nil {
 		return err
 	}
 	
-	// Set CSRF cookie (HttpOnly for security)
-	c.SetSameSite(http.SameSiteStrictMode)
-	c.SetCookie(
-		"csrf_token",
-		cookieToken,
-		3600, // 1 hour
-		"/",
-		"",
-		true,  // Secure (HTTPS only)
-		true,  // HttpOnly
-	)
+	// Generate CSRF token using session ID
+	csrfToken := middleware.GetCSRFToken(sessionID)
 	
 	// Set CSRF header for client to read
-	c.Header("X-CSRF-Token", headerToken)
+	c.Header("X-CSRF-Token", csrfToken)
 	
 	return nil
 }
@@ -404,6 +498,11 @@ func (h *SessionHandler) Status(c *gin.Context) {
 		
 		// Update session reference
 		currentSession, _ = h.sessionManager.GetSession(sessionID)
+	}
+	
+	// Set CSRF token for authenticated users
+	if err := setCSRFTokens(c); err != nil {
+		log.Printf("Failed to set CSRF tokens: %v", err)
 	}
 	
 	c.JSON(http.StatusOK, gin.H{

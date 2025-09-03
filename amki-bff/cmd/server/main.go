@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/joho/godotenv"
 	"amki-bff/internal/handlers"
 	"amki-bff/internal/logger"
 	"amki-bff/internal/middleware"
@@ -14,6 +15,11 @@ import (
 )
 
 func main() {
+	// Load .env file if it exists
+	if err := godotenv.Load(); err != nil {
+		log.Printf("No .env file found or error loading it: %v", err)
+	}
+
 	// Initialize detailed logging with file rotation
 	logDir := os.Getenv("LOG_DIR")
 	if logDir == "" {
@@ -79,6 +85,7 @@ func main() {
 		c.Data(http.StatusOK, "application/x-yaml", yamlContent)
 	})
 
+
 	// Session management routes (no middleware needed)
 	sessionHandler := handlers.NewSessionHandler()
 	sessionRoutes := r.Group("/api/session")
@@ -100,19 +107,40 @@ func main() {
 		// Profile management
 		api.GET("/profile", proxyHandler.ProxyToUserService)
 		
+		// Analytics and learning stats
+		api.GET("/analytics/learning", proxyHandler.ProxyToUserService)
+		
 		// Study session management
 		api.GET("/study/due", proxyHandler.ProxyToUserService)
+		api.GET("/study/session", proxyHandler.ProxyToUserService)
+		api.POST("/study/sessions", proxyHandler.ProxyToUserService)
+		api.PUT("/study/sessions/:id/complete", proxyHandler.ProxyToUserService)
+		api.POST("/study/answer", proxyHandler.ProxyToUserService)
+		api.GET("/study/stats", proxyHandler.ProxyToUserService)
 		
 		// Word learning management
 		api.GET("/words", proxyHandler.ProxyToUserService)
 		api.POST("/words", proxyHandler.ProxyToUserService)
+		api.PUT("/words/:id", proxyHandler.ProxyToUserService)
+		api.DELETE("/words/:id", proxyHandler.ProxyToUserService)
 		
-		// Analytics and learning stats
-		api.Any("/analytics/*path", proxyHandler.ProxyToUserService)
+		// Deck management (personal decks)
+		api.GET("/decks", proxyHandler.ProxyToUserService)
+		api.POST("/decks", proxyHandler.ProxyToUserService)
+		api.GET("/decks/:id", proxyHandler.ProxyToUserService)
+		api.DELETE("/decks/:id", proxyHandler.ProxyToUserService)
 		
-		// Auth info for frontend
-		api.GET("/auth/info", proxyHandler.ProxyToUserService)
+		// Deck word management
+		api.POST("/decks/:id/words", proxyHandler.ProxyToUserService)
+		api.DELETE("/decks/:id/words/:word_id", proxyHandler.ProxyToUserService)
+		
+		// Public deck management
+		api.GET("/public-decks", proxyHandler.ProxyToUserService)
+		api.POST("/public-decks/:id/copy", proxyHandler.ProxyToUserService)
 	}
+	
+	// Auth info endpoint (no session required for compatibility)
+	r.GET("/auth/info", proxyHandler.ProxyToUserService)
 
 	// Admin service proxy (with admin session validation) - based on OpenAPI spec 8082
 	adminAPI := r.Group("/admin/api")
@@ -131,6 +159,9 @@ func main() {
 		adminAPI.PUT("/words/:id", proxyHandler.ProxyToAdminService)
 		adminAPI.DELETE("/words/:id", proxyHandler.ProxyToAdminService)
 	}
+	
+	// Admin auth endpoint (no session required for login)
+	r.POST("/admin/auth/login", proxyHandler.ProxyToAdminService)
 
 	port := os.Getenv("PORT")
 	if port == "" {

@@ -38,14 +38,32 @@ components:
       properties:
         authenticated:
           type: boolean
-        user_id:
-          type: string
-        username:
-          type: string
-        roles:
-          type: array
-          items:
-            type: string
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+              example: "f6487992-886d-464e-9925-2f79fd92c1ca"
+            username:
+              type: string
+              example: "kyusik.shin"
+            email:
+              type: string
+              example: "kyusik.shin@verdawn.com"
+            org_id:
+              type: string
+              example: "default"
+            roles:
+              type: array
+              items:
+                type: string
+              nullable: true
+        expires_at:
+          type: integer
+          description: Unix timestamp
+        last_activity:
+          type: integer
+          description: Unix timestamp
 
     Error:
       type: object
@@ -188,10 +206,16 @@ paths:
                 properties:
                   user_id:
                     type: string
+                    example: "f6487992-886d-464e-9925-2f79fd92c1ca"
+                  username:
+                    type: string
+                    example: "kyusik.shin"
                   email:
                     type: string
+                    example: "kyusik.shin@verdawn.com"
                   org_id:
                     type: string
+                    example: "default"
         '401':
           description: Unauthorized - session required
         '502':
@@ -222,16 +246,60 @@ paths:
       tags:
         - User Service
       summary: Get user words
-      description: Proxy to user service - get user's word list
+      description: Proxy to user service - get user's word list with pagination and filtering
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            example: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            example: 20
+        - name: search
+          in: query
+          schema:
+            type: string
+            example: "apple"
+        - name: category
+          in: query
+          schema:
+            type: string
+            example: "food"
       responses:
         '200':
-          description: User's word list
+          description: User's word list with pagination
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  type: object
+                type: object
+                properties:
+                  words:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        word:
+                          type: string
+                        definition:
+                          type: string
+                        created_at:
+                          type: string
+                  pagination:
+                    type: object
+                    properties:
+                      page:
+                        type: integer
+                      limit:
+                        type: integer
+                      total:
+                        type: integer
+                      total_pages:
+                        type: integer
         '401':
           description: Unauthorized - session required
         '502':
@@ -251,10 +319,11 @@ paths:
               properties:
                 word:
                   type: string
-                definitions:
-                  type: array
-                  items:
-                    type: string
+                  example: "apple"
+                definition:
+                  type: string
+                  example: "A red or green fruit"
+              required: ["word"]
       responses:
         '201':
           description: Word added successfully
@@ -265,12 +334,634 @@ paths:
         '502':
           description: Backend service unavailable
 
-  /api/auth/info:
+  /api/words/{id}:
+    put:
+      tags:
+        - User Service
+      summary: Update word
+      description: Proxy to user service - update word definitions and metadata
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Word ID
+          schema:
+            type: integer
+            example: 123
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                english_def:
+                  type: string
+                  example: "A red or green fruit"
+                korean_def:
+                  type: string
+                  example: "사과 (과일)"
+                pronunciation:
+                  type: string
+                  example: "/ˈæpəl/"
+                derivatives:
+                  type: string
+                  example: "applesauce, apple pie"
+                synonyms:
+                  type: string
+                  example: "fruit"
+                antonyms:
+                  type: string
+                  example: ""
+                etymology:
+                  type: string
+                  example: "From Old English æppel"
+      responses:
+        '200':
+          description: Word updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Word updated successfully"
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized - session required
+        '404':
+          description: Word not found
+        '502':
+          description: Backend service unavailable
+    delete:
+      tags:
+        - User Service
+      summary: Delete user word
+      description: Proxy to user service - delete word from user's vocabulary
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Word ID
+          schema:
+            type: integer
+            example: 123
+      responses:
+        '200':
+          description: Word deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Word deleted successfully"
+        '401':
+          description: Unauthorized - session required
+        '404':
+          description: Word not found
+        '502':
+          description: Backend service unavailable
+
+  # New deck management endpoints
+  /api/decks:
+    get:
+      tags:
+        - User Service  
+      summary: Get user's decks
+      description: Proxy to user service - get user's personal decks
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            example: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            example: 20
+      responses:
+        '200':
+          description: User's personal decks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  decks:
+                    type: array
+                    items:
+                      type: object
+                  total:
+                    type: integer
+        '401':
+          description: Unauthorized - session required
+        '502':
+          description: Backend service unavailable
+    
+    post:
+      tags:
+        - User Service
+      summary: Create personal deck
+      description: Proxy to user service - create new personal deck
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: "My Vocabulary"
+                description:
+                  type: string
+                  example: "Personal vocabulary deck"
+              required: ["name"]
+      responses:
+        '201':
+          description: Deck created successfully
+        '400':
+          description: Invalid deck data
+        '401':
+          description: Unauthorized - session required
+        '502':
+          description: Backend service unavailable
+  
+  /api/decks/{id}:
+    get:
+      tags:
+        - User Service
+      summary: Get deck details
+      description: Proxy to user service - get specific deck with its words
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Deck ID
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Deck details with words
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  name:
+                    type: string
+                  description:
+                    type: string
+                  is_public:
+                    type: boolean
+                  is_owner:
+                    type: boolean
+                  is_added:
+                    type: boolean
+                  word_count:
+                    type: integer
+                  created_at:
+                    type: string
+                    format: date-time
+                  words:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        word:
+                          type: string
+                        definition:
+                          type: string
+                        english_def:
+                          type: string
+                        korean_def:
+                          type: string
+        '401':
+          description: Unauthorized - session required
+        '404':
+          description: Deck not found
+        '502':
+          description: Backend service unavailable
+    delete:
+      tags:
+        - User Service
+      summary: Delete personal deck
+      description: Proxy to user service - delete user's personal deck
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Deck ID
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Deck deleted successfully
+        '401':
+          description: Unauthorized - session required
+        '404':
+          description: Deck not found
+        '502':
+          description: Backend service unavailable
+  
+  /api/public-decks:
+    get:
+      tags:
+        - User Service
+      summary: Get public decks
+      description: Proxy to user service - get public decks created by admins
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            example: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            example: 20
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Public decks list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  decks:
+                    type: array
+                    items:
+                      type: object
+                  total:
+                    type: integer
+        '401':
+          description: Unauthorized - session required
+        '502':
+          description: Backend service unavailable
+  
+  /api/public-decks/{id}/copy:
+    post:
+      tags:
+        - User Service
+      summary: Copy public deck
+      description: Proxy to user service - copy public deck to personal collection
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Public deck ID
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: Custom name for copied deck
+                description:
+                  type: string
+                  description: Custom description for copied deck
+      responses:
+        '201':
+          description: Deck copied successfully
+        '400':
+          description: Invalid deck ID
+        '401':
+          description: Unauthorized - session required
+        '404':
+          description: Public deck not found
+        '502':
+          description: Backend service unavailable
+
+  # New deck word management endpoints
+  /api/decks/{id}/words:
+    post:
+      tags:
+        - User Service
+      summary: Add word to deck
+      description: Proxy to user service - add a word to specific deck
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Deck ID
+          schema:
+            type: integer
+            example: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                word_id:
+                  type: integer
+                  example: 123
+              required: ["word_id"]
+      responses:
+        '201':
+          description: Word added to deck successfully
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized - session required
+        '404':
+          description: Deck or word not found
+        '502':
+          description: Backend service unavailable
+
+  /api/decks/{id}/words/{word_id}:
+    delete:
+      tags:
+        - User Service
+      summary: Remove word from deck
+      description: Proxy to user service - remove word from specific deck
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Deck ID
+          schema:
+            type: integer
+            example: 1
+        - name: word_id
+          in: path
+          required: true
+          description: Word ID
+          schema:
+            type: integer
+            example: 123
+      responses:
+        '200':
+          description: Word removed from deck successfully
+        '401':
+          description: Unauthorized - session required
+        '404':
+          description: Deck or word not found
+        '502':
+          description: Backend service unavailable
+
+  # Analytics endpoint
+  /api/analytics/learning:
+    get:
+      tags:
+        - User Service
+      summary: Get learning analytics
+      description: Proxy to user service - get comprehensive learning statistics
+      responses:
+        '200':
+          description: Learning analytics data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_words:
+                    type: integer
+                    example: 150
+                  studied_words:
+                    type: integer
+                    example: 45
+                  accuracy_rate:
+                    type: number
+                    example: 85.5
+                  progress_rate:
+                    type: number
+                    example: 30
+                  daily_streak:
+                    type: integer
+                    example: 7
+                  weekly_study_time:
+                    type: integer
+                    example: 120
+                  level_distribution:
+                    type: object
+                    properties:
+                      beginner:
+                        type: integer
+                        example: 20
+                      intermediate:
+                        type: integer
+                        example: 15
+                      advanced:
+                        type: integer
+                        example: 10
+        '401':
+          description: Unauthorized - session required
+        '502':
+          description: Backend service unavailable
+
+  # Study session endpoints
+  /api/study/session:
+    get:
+      tags:
+        - User Service
+      summary: Get study session
+      description: Proxy to user service - get study session with cards based on spaced repetition
+      parameters:
+        - name: decks
+          in: query
+          description: Comma-separated deck IDs
+          schema:
+            type: string
+            example: "1,2,3"
+        - name: limit
+          in: query
+          description: Maximum number of cards
+          schema:
+            type: integer
+            example: 70
+        - name: new_cards_limit
+          in: query
+          description: Maximum number of new cards
+          schema:
+            type: integer
+            example: 20
+        - name: review_cards_limit
+          in: query
+          description: Maximum number of review cards
+          schema:
+            type: integer
+            example: 50
+        - name: mode
+          in: query
+          description: Study mode (korean/english)
+          schema:
+            type: string
+            example: "korean"
+        - name: extra_percentage
+          in: query
+          description: Extra cards percentage
+          schema:
+            type: integer
+            example: 20
+        - name: extra_days
+          in: query
+          description: Extra days for due cards
+          schema:
+            type: integer
+            example: 3
+      responses:
+        '200':
+          description: Study session cards
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized - session required
+        '502':
+          description: Backend service unavailable
+
+  /api/study/sessions:
+    post:
+      tags:
+        - User Service
+      summary: Start study session
+      description: Proxy to user service - create new study session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                deck_id:
+                  type: integer
+                  description: Optional deck ID
+                mode:
+                  type: string
+                  description: Study mode (korean/english)
+              required: ["mode"]
+      responses:
+        '201':
+          description: Study session created
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized - session required
+        '502':
+          description: Backend service unavailable
+
+  /api/study/sessions/{id}/complete:
+    put:
+      tags:
+        - User Service
+      summary: Complete study session
+      description: Proxy to user service - mark study session as completed
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Session ID
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                words_studied:
+                  type: integer
+                  description: Number of words studied
+                correct_answers:
+                  type: integer
+                  description: Number of correct answers
+      responses:
+        '200':
+          description: Session completed successfully
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized - session required
+        '404':
+          description: Session not found
+        '502':
+          description: Backend service unavailable
+
+  /api/study/answer:
+    post:
+      tags:
+        - User Service
+      summary: Submit study answer
+      description: Proxy to user service - submit answer for studied word
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                word_id:
+                  type: integer
+                  description: ID of studied word
+                is_correct:
+                  type: boolean
+                  description: Whether answer was correct
+                study_mode:
+                  type: string
+                  description: Study mode used
+                  example: "korean"
+                confidence:
+                  type: integer
+                  description: Confidence level (1-5)
+                response_time:
+                  type: integer
+                  description: Response time in milliseconds
+              required: ["word_id", "is_correct", "study_mode"]
+      responses:
+        '200':
+          description: Answer submitted successfully
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized - session required
+        '404':
+          description: Word not found
+        '502':
+          description: Backend service unavailable
+
+  /api/study/stats:
+    get:
+      tags:
+        - User Service
+      summary: Get study statistics
+      description: Proxy to user service - get comprehensive study statistics
+      responses:
+        '200':
+          description: Study statistics
+        '401':
+          description: Unauthorized - session required
+        '502':
+          description: Backend service unavailable
+
+  /auth/info:
     get:
       tags:
         - User Service
       summary: Get auth info
       description: Proxy to user service - get authentication information
+      security: []
       responses:
         '200':
           description: Authentication information
@@ -278,8 +969,15 @@ paths:
             application/json:
               schema:
                 type: object
-        '401':
-          description: Unauthorized - session required
+                properties:
+                  auth_url:
+                    type: string
+                  client_id:
+                    type: string
+                  provider:
+                    type: string
+                  realm:
+                    type: string
         '502':
           description: Backend service unavailable
 
@@ -301,15 +999,39 @@ paths:
           schema:
             type: integer
             example: 20
+        - name: type
+          in: query
+          description: Deck type filter
+          schema:
+            type: string
+            example: "public"
       responses:
         '200':
           description: List of all decks
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  type: object
+                type: object
+                properties:
+                  decks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        description:
+                          type: string
+                        is_public:
+                          type: boolean
+                        creator_id:
+                          type: string
+                        word_count:
+                          type: integer
+                        created_at:
+                          type: string
         '401':
           description: Unauthorized - admin session required
         '403':
@@ -323,15 +1045,59 @@ paths:
         - Admin Service
       summary: Get all users
       description: Proxy to admin service - get list of all users (admin only)
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            example: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            example: 20
+        - name: search
+          in: query
+          description: Search by username or email
+          schema:
+            type: string
+            example: "john"
       responses:
         '200':
-          description: List of all users
+          description: List of all users with pagination
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  type: object
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        username:
+                          type: string
+                        email:
+                          type: string
+                        created_at:
+                          type: string
+                        last_login:
+                          type: string
+                        word_count:
+                          type: integer
+                  pagination:
+                    type: object
+                    properties:
+                      page:
+                        type: integer
+                      limit:
+                        type: integer
+                      total:
+                        type: integer
+                      total_pages:
+                        type: integer
         '401':
           description: Unauthorized - admin session required
         '403':
@@ -351,14 +1117,16 @@ paths:
             schema:
               type: object
               properties:
-                email:
-                  type: string
                 username:
                   type: string
-                roles:
-                  type: array
-                  items:
-                    type: string
+                  example: "new.user"
+                email:
+                  type: string
+                  example: "new.user@example.com"
+                password:
+                  type: string
+                  example: "secure_password123"
+              required: ["username", "email", "password"]
       responses:
         '201':
           description: User created successfully
@@ -368,6 +1136,8 @@ paths:
           description: Unauthorized - admin session required
         '403':
           description: Forbidden - admin role required
+        '409':
+          description: User already exists
         '502':
           description: Backend service unavailable
 
@@ -376,16 +1146,76 @@ paths:
       tags:
         - Admin Service
       summary: Get all words
-      description: Proxy to admin service - get list of all words (admin only)
+      description: Proxy to admin service - get list of all words across all users (admin only)
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            example: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            example: 50
+        - name: search
+          in: query
+          description: Search by word or definition
+          schema:
+            type: string
+            example: "apple"
+        - name: status
+          in: query
+          description: Filter by word status
+          schema:
+            type: string
+            example: "active"
+        - name: user_id
+          in: query
+          description: Filter by user ID
+          schema:
+            type: string
+            example: "uuid"
       responses:
         '200':
-          description: List of all words
+          description: List of all words with pagination
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  type: object
+                type: object
+                properties:
+                  words:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        word:
+                          type: string
+                        definition:
+                          type: string
+                        difficulty:
+                          type: number
+                        status:
+                          type: string
+                        user_id:
+                          type: string
+                        username:
+                          type: string
+                        created_at:
+                          type: string
+                  pagination:
+                    type: object
+                    properties:
+                      page:
+                        type: integer
+                      limit:
+                        type: integer
+                      total:
+                        type: integer
+                      total_pages:
+                        type: integer
         '401':
           description: Unauthorized - admin session required
         '403':
@@ -396,8 +1226,8 @@ paths:
     post:
       tags:
         - Admin Service
-      summary: Create new word
-      description: Proxy to admin service - create new word (admin only)
+      summary: Create word for user
+      description: Proxy to admin service - create word and assign to specific user (admin only)
       requestBody:
         required: true
         content:
@@ -407,12 +1237,17 @@ paths:
               properties:
                 word:
                   type: string
-                definitions:
-                  type: array
-                  items:
-                    type: string
-                pos:
+                  example: "vocabulary"
+                definition:
                   type: string
+                  example: "The body of words used in a particular language"
+                user_id:
+                  type: string
+                  example: "uuid"
+                category:
+                  type: string
+                  example: "education"
+              required: ["word", "user_id"]
       responses:
         '201':
           description: Word created successfully
@@ -422,6 +1257,8 @@ paths:
           description: Unauthorized - admin session required
         '403':
           description: Forbidden - admin role required
+        '404':
+          description: User not found
         '502':
           description: Backend service unavailable
 
@@ -447,12 +1284,16 @@ paths:
               properties:
                 word:
                   type: string
-                definitions:
-                  type: array
-                  items:
-                    type: string
-                pos:
+                  example: "vocabulary"
+                definition:
                   type: string
+                  example: "Updated definition"
+                category:
+                  type: string
+                  example: "education"
+                status:
+                  type: string
+                  example: "active"
       responses:
         '200':
           description: Word updated successfully
@@ -471,7 +1312,7 @@ paths:
       tags:
         - Admin Service
       summary: Delete word
-      description: Proxy to admin service - delete word (admin only)
+      description: Proxy to admin service - permanently delete word (admin only)
       parameters:
         - name: id
           in: path
@@ -480,7 +1321,7 @@ paths:
           schema:
             type: string
       responses:
-        '204':
+        '200':
           description: Word deleted successfully
         '401':
           description: Unauthorized - admin session required
@@ -488,6 +1329,45 @@ paths:
           description: Forbidden - admin role required
         '404':
           description: Word not found
+        '502':
+          description: Backend service unavailable
+
+  # Admin authentication endpoint
+  /admin/auth/login:
+    post:
+      tags:
+        - Admin Service
+      summary: Admin login
+      description: Proxy to admin service - authenticate admin user (legacy endpoint)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                  example: "admin"
+                password:
+                  type: string
+                  example: "password"
+              required: ["username", "password"]
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  expires_at:
+                    type: string
+        '401':
+          description: Invalid credentials
         '502':
           description: Backend service unavailable
 

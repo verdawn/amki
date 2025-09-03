@@ -106,9 +106,20 @@ func (h *ProxyHandler) proxyRequest(c *gin.Context, targetURL string, isAdmin bo
 
 	// Add authentication header from session
 	accessToken := c.GetString("access_token")
+	logger.Debug("PROXY_TOKEN: %s | User: %s | Token exists: %v | Token preview: %s...", 
+		serviceType, userID, accessToken != "", 
+		func() string {
+			if len(accessToken) > 50 {
+				return accessToken[:50]
+			}
+			return accessToken
+		}())
 	if accessToken != "" {
 		// Pass JWT access token to backend service
 		req.Header.Set("Authorization", "Bearer "+accessToken)
+		logger.Debug("PROXY_AUTH_SET: %s | Authorization header set for user %s", serviceType, userID)
+	} else {
+		logger.Warn("PROXY_NO_TOKEN: %s | No access token found for user %s", serviceType, userID)
 	}
 
 	// Add user context headers for backend services
