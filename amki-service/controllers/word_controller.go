@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"math/rand"
@@ -721,9 +722,16 @@ type AnswerRequest struct {
 
 // GetStudySession returns words for a study session based on configuration
 func GetStudySession(c *gin.Context) {
+	log.Printf("🎯 GetStudySession called - API endpoint hit")
 	userID, exists := c.Get("user_id")
 	if !exists {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+
+	orgID, exists := c.Get("org_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Missing organization context"})
 		return
 	}
 
@@ -741,6 +749,104 @@ func GetStudySession(c *gin.Context) {
 	extraPercentage, _ := strconv.Atoi(extraPercentageStr)
 	extraDays, _ := strconv.Atoi(extraDaysStr)
 
+	// Calculate session date (5am KST reset)
+	kst := time.FixedZone("KST", 9*60*60)
+	now := time.Now()
+	nowKST := now.In(kst)
+	
+	var sessionDate time.Time
+	if nowKST.Hour() >= 5 {
+		sessionDate = time.Date(nowKST.Year(), nowKST.Month(), nowKST.Day(), 5, 0, 0, 0, kst)
+	} else {
+		yesterday := nowKST.AddDate(0, 0, -1)
+		sessionDate = time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 5, 0, 0, 0, kst)
+	}
+
+	// Try to get existing session for today
+	var studySession models.StudySession
+	err := database.DB.Where("keycloak_user_id = ? AND org_id = ? AND session_date = ?", 
+		userID, orgID, sessionDate).
+		Preload("SessionCards").
+		First(&studySession).Error
+
+	if err == nil {
+		// Existing session found - return cached session cards
+		log.Printf("📦 Found existing study session (ID: %d) for user %v on %s", 
+			studySession.ID, userID, sessionDate.Format("2006-01-02"))
+		
+		return returnExistingSession(c, &studySession)
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		// Database error
+		log.Printf("❌ Database error while fetching study session: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+		return
+	}
+
+	// No existing session found - create new session
+	log.Printf("🆕 Creating new study session for user %v on %s", userID, sessionDate.Format("2006-01-02"))
+	
+	return createNewStudySession(c, userID.(string), orgID.(string), sessionDate, 
+		decksParam, limit, newCardsLimit, reviewCardsLimit, extraPercentage, extraDays)
+}
+
+// returnExistingSession returns words from an existing study session
+func returnExistingSession(c *gin.Context, studySession *models.StudySession) {
+	// Get words from session cards in the proper order
+	var sessionCards []models.SessionCard
+	err := database.DB.Where("study_session_id = ?", studySession.ID).
+		Order("card_order ASC").
+		Preload("Word").
+		Preload("Word.Synonyms").
+		Preload("Word.Antonyms").
+		Preload("Word.Derivatives").
+		Find(&sessionCards).Error
+	
+	if err != nil {
+		log.Printf("❌ Error loading session cards: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load session cards"})
+		return
+	}
+
+	// Get user progress for all words
+	var wordIDs []uint
+	for _, card := range sessionCards {
+		wordIDs = append(wordIDs, card.WordID)
+	}
+
+	var userWords []models.UserWord
+	userID := c.GetString("user_id")
+	if err := database.DB.Where("keycloak_user_id = ? AND word_id IN ?", userID, wordIDs).Find(&userWords).Error; err != nil {
+		log.Printf("❌ Error loading user progress: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch user progress"})
+		return
+	}
+
+	// Create progress map for easy lookup
+	progressMap := make(map[uint]*models.UserWord)
+	for i := range userWords {
+		progressMap[userWords[i].WordID] = &userWords[i]
+	}
+
+	// Prepare response with consistent order from session
+	wordResponses := make([]WordResponse, len(sessionCards))
+	for i, card := range sessionCards {
+		wordResponses[i] = WordResponse{
+			Word:         card.Word,
+			UserProgress: progressMap[card.WordID],
+		}
+	}
+
+	c.JSON(http.StatusOK, StudySessionResponse{
+		Words:        wordResponses,
+		IsExtraStudy: false, // Existing session never includes extra study words
+		Message:      fmt.Sprintf("Loaded cached session with %d words", len(wordResponses)),
+	})
+}
+
+// createNewStudySession creates a new study session with fresh word selection
+func createNewStudySession(c *gin.Context, userID, orgID string, sessionDate time.Time, 
+	decksParam string, limit, newCardsLimit, reviewCardsLimit, extraPercentage, extraDays int) {
+	
 	// Parse deck IDs
 	var deckIDs []uint
 	if decksParam != "" {
@@ -755,7 +861,6 @@ func GetStudySession(c *gin.Context) {
 	// If no specific decks provided, get all user's decks
 	if len(deckIDs) == 0 {
 		var userDecks []models.Deck
-		orgID, _ := c.Get("org_id")
 		if err := database.DB.Where("keycloak_user_id = ? AND org_id = ?", userID, orgID).Find(&userDecks).Error; err == nil {
 			for _, deck := range userDecks {
 				deckIDs = append(deckIDs, deck.ID)
@@ -764,221 +869,87 @@ func GetStudySession(c *gin.Context) {
 		
 		// If user still has no decks, return appropriate message
 		if len(deckIDs) == 0 {
-			c.JSON(http.StatusOK, gin.H{
-				"cards": []interface{}{},
-				"session_stats": gin.H{
-					"total_cards": 0,
-					"new_cards": 0,
-					"review_cards": 0,
-					"due_cards": 0,
-				},
-				"message": "No decks found. Please create or add a deck to start studying.",
+			c.JSON(http.StatusOK, StudySessionResponse{
+				Words:        []WordResponse{},
+				IsExtraStudy: false,
+				Message:      "No decks found. Please create or add a deck to start studying.",
 			})
 			return
 		}
 	}
 
-	now := time.Now()
-	var allWords []models.Word
-	var userWords []models.UserWord
-	isExtraStudy := false
-
-	log.Printf("🔍 Getting words for user %v, decks %v", userID, deckIDs)
-	log.Printf("📊 Limits - New: %d, Review: %d, Total: %d", newCardsLimit, reviewCardsLimit, limit)
-
-	// 1. Get short-term review cards (due now and scheduled within next 24 hours, unlimited)
-	var shortTermReviewWords []models.Word
-	oneDayFromNow := now.Add(24 * time.Hour)
-	if err := database.DB.Table("words w").
-		Select("DISTINCT w.*").
-		Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
-		Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.keycloak_user_id = ?", userID).
-		Where("dw.deck_id IN ? AND uw.next_review IS NOT NULL AND uw.next_review > ? AND uw.next_review <= ? AND uw.review_count > 0", deckIDs, now, oneDayFromNow).
-		Order("uw.next_review ASC").
-		Find(&shortTermReviewWords).Error; err != nil {
-		log.Printf("❌ Error fetching short-term review words: %v", err)
-	}
-	log.Printf("📊 Found %d short-term review words", len(shortTermReviewWords))
-	allWords = append(allWords, shortTermReviewWords...)
-
-	// Calculate today's date range for daily limit check
-	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	todayEnd := todayStart.Add(24 * time.Hour)
+	// Generate session-based seed for consistent randomization
+	sessionSeed := generateSessionSeed(userID, sessionDate)
 	
-	// Count how many NEW cards were studied today (cards with review_count > 0 that were last_reviewed today)
-	var studiedNewCardIDs []uint
-	database.DB.Model(&models.UserWord{}).
-		Select("word_id").
-		Where("keycloak_user_id = ? AND review_count > 0 AND last_reviewed >= ? AND last_reviewed < ?", userID, todayStart, todayEnd).
-		Find(&studiedNewCardIDs)
-	
-	todayNewCardCount := len(studiedNewCardIDs)
-	remainingNewCards := newCardsLimit - todayNewCardCount
-	if remainingNewCards < 0 {
-		remainingNewCards = 0
-	}
-	log.Printf("📊 New cards studied today: %d, remaining: %d", todayNewCardCount, remainingNewCards)
-	
-	// 2. Get new cards (limited by daily quota) - cards with review_count = 0
-	var newWords []models.Word
-	if remainingNewCards > 0 {
-		query := database.DB.Table("words w").
-			Select("DISTINCT w.*").
-			Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
-			Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.keycloak_user_id = ?", userID).
-			Where("dw.deck_id IN ? AND uw.review_count = 0", deckIDs)
-		
-		// Exclude already studied new cards today
-		if len(studiedNewCardIDs) > 0 {
-			query = query.Where("w.id NOT IN ?", studiedNewCardIDs)
-		}
-		
-		if err := query.Order("RANDOM()").
-			Limit(remainingNewCards).
-			Find(&newWords).Error; err != nil {
-			log.Printf("❌ Error fetching new words: %v", err)
-		}
-	}
-	log.Printf("📊 Found %d new words", len(newWords))
-	allWords = append(allWords, newWords...)
-
-	// Count how many review cards (not new, not short-term) were studied today
-	var todayReviewCardCount int64
-	database.DB.Model(&models.UserWord{}).
-		Where("keycloak_user_id = ? AND last_reviewed >= ? AND last_reviewed < ? AND created_at < ?", 
-			userID, todayStart, todayEnd, todayStart).
-		Count(&todayReviewCardCount)
-	
-	remainingReviewCards := reviewCardsLimit - int(todayReviewCardCount)
-	if remainingReviewCards < 0 {
-		remainingReviewCards = 0
-	}
-	log.Printf("📊 Review cards studied today: %d, remaining: %d", todayReviewCardCount, remainingReviewCards)
-	
-	// 3. Get regular review cards (limited by daily quota, excluding short-term ones)
-	// Regular review cards are those scheduled more than 24 hours ago (not in short-term range)
-	var regularReviewWords []models.Word
-	if remainingReviewCards > 0 {
-		if err := database.DB.Table("words w").
-			Select("DISTINCT w.*").
-			Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
-			Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.keycloak_user_id = ?", userID).
-			Where("dw.deck_id IN ? AND uw.next_review IS NOT NULL AND uw.next_review <= ? AND uw.review_count > 0 AND NOT (uw.next_review > ? AND uw.next_review <= ?)", 
-				deckIDs, now, now, oneDayFromNow).
-			Order("COALESCE(uw.familiarity, 0) ASC, uw.last_reviewed ASC").
-			Limit(remainingReviewCards).
-			Find(&regularReviewWords).Error; err != nil {
-			log.Printf("❌ Error fetching regular review words: %v", err)
-		}
-	}
-	log.Printf("📊 Found %d regular review words", len(regularReviewWords))
-	allWords = append(allWords, regularReviewWords...)
-
-	log.Printf("📊 Total words collected: %d", len(allWords))
-	
-	// Load relations for each word separately to avoid complex JOIN issues
-	if len(allWords) > 0 {
-		var wordIDs []uint
-		for _, word := range allWords {
-			wordIDs = append(wordIDs, word.ID)
-		}
-		
-		log.Printf("🔍 Loading relations for %d words", len(wordIDs))
-		
-		// Load synonyms
-		var synonyms []models.Synonym
-		if err := database.DB.Where("word_id IN ?", wordIDs).Find(&synonyms).Error; err == nil {
-			synonymMap := make(map[uint][]models.Synonym)
-			for _, syn := range synonyms {
-				synonymMap[syn.WordID] = append(synonymMap[syn.WordID], syn)
-			}
-			for i := range allWords {
-				allWords[i].Synonyms = synonymMap[allWords[i].ID]
-			}
-		}
-		
-		// Load antonyms
-		var antonyms []models.Antonym
-		if err := database.DB.Where("word_id IN ?", wordIDs).Find(&antonyms).Error; err == nil {
-			antonymMap := make(map[uint][]models.Antonym)
-			for _, ant := range antonyms {
-				antonymMap[ant.WordID] = append(antonymMap[ant.WordID], ant)
-			}
-			for i := range allWords {
-				allWords[i].Antonyms = antonymMap[allWords[i].ID]
-			}
-		}
-		
-		// Load derivatives
-		var derivatives []models.Derivative
-		if err := database.DB.Where("word_id IN ?", wordIDs).Find(&derivatives).Error; err == nil {
-			derivativeMap := make(map[uint][]models.Derivative)
-			for _, der := range derivatives {
-				derivativeMap[der.WordID] = append(derivativeMap[der.WordID], der)
-			}
-			for i := range allWords {
-				allWords[i].Derivatives = derivativeMap[allWords[i].ID]
-			}
-		}
-		
-		log.Printf("✅ Loaded words with relations")
+	// Create new study session record
+	studySession := models.StudySession{
+		KeycloakUserID: userID,
+		OrgID:          orgID,
+		SessionDate:    sessionDate,
+		StudyMode:      "mixed", // TODO: support multiple modes
+		DeckFilter:     decksParam,
+		NewCardsLimit:  newCardsLimit,
+		ReviewLimit:    reviewCardsLimit,
+		SessionSeed:    sessionSeed,
+		TotalCards:     0, // Will be updated after word selection
+		StudiedCards:   0,
+		CorrectCount:   0,
+		IsCompleted:    false,
 	}
 
-	// If we don't have enough words, try to get additional words within extraDays
-	if len(allWords) < limit {
-		isExtraStudy = true
-		extraLimit := int(float64(limit-len(allWords)) * float64(extraPercentage) / 100.0)
-		if extraLimit > 0 {
-			futureDate := now.AddDate(0, 0, extraDays)
-			
-			var extraWords []models.Word
-			var existingWordIDs []uint
-			for _, word := range allWords {
-				existingWordIDs = append(existingWordIDs, word.ID)
-			}
-			
-			// Get extra word IDs
-			var extraWordIDs []uint
-			query := database.DB.Table("words w").
-				Select("DISTINCT w.id").
-				Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
-				Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.keycloak_user_id = ?", userID).
-				Where("dw.deck_id IN ? AND uw.next_review > ? AND uw.next_review <= ?", deckIDs, now, futureDate)
-			
-			if len(existingWordIDs) > 0 {
-				query = query.Where("w.id NOT IN ?", existingWordIDs)
-			}
-			
-			if err := query.Order("uw.next_review ASC").Limit(extraLimit).Pluck("id", &extraWordIDs); err == nil && len(extraWordIDs) > 0 {
-				// Load extra words with all related data
-				if err := database.DB.Where("id IN ?", extraWordIDs).
-					Preload("Synonyms").
-					Preload("Antonyms").
-					Preload("Derivatives").
-					Find(&extraWords).Error; err == nil {
-					allWords = append(allWords, extraWords...)
-				}
-			}
-		}
-	}
-
-	// If still no words available
-	if len(allWords) == 0 {
-		c.JSON(http.StatusOK, StudySessionResponse{
-			Words:        []WordResponse{},
-			IsExtraStudy: false,
-			Message:      "No words available for study within the specified time frame",
-		})
+	if err := database.DB.Create(&studySession).Error; err != nil {
+		log.Printf("❌ Error creating study session: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create study session"})
 		return
 	}
 
-	// Get user progress for all words
-	var allWordIDs []uint
-	for _, word := range allWords {
-		allWordIDs = append(allWordIDs, word.ID)
+	log.Printf("✅ Created new study session (ID: %d)", studySession.ID)
+
+	// Select words for this session using the same logic but with consistent seed
+	selectedWords, isExtraStudy, err := selectWordsForSession(userID, orgID, sessionDate, deckIDs, 
+		limit, newCardsLimit, reviewCardsLimit, extraPercentage, extraDays, sessionSeed)
+	
+	if err != nil {
+		log.Printf("❌ Error selecting words for session: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to select words"})
+		return
 	}
 
-	if err := database.DB.Where("keycloak_user_id = ? AND word_id IN ?", userID, allWordIDs).Find(&userWords).Error; err != nil {
+	// Store session cards in database
+	sessionCards := make([]models.SessionCard, len(selectedWords))
+	for i, word := range selectedWords {
+		sessionCards[i] = models.SessionCard{
+			StudySessionID: studySession.ID,
+			WordID:         word.ID,
+			CardOrder:      i + 1,
+			CardType:       determineCardType(word, userID),
+			IsReviewed:     false,
+		}
+	}
+
+	if len(sessionCards) > 0 {
+		if err := database.DB.Create(&sessionCards).Error; err != nil {
+			log.Printf("❌ Error creating session cards: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save session cards"})
+			return
+		}
+
+		// Update session total cards count
+		studySession.TotalCards = len(sessionCards)
+		database.DB.Save(&studySession)
+	}
+
+	log.Printf("✅ Created %d session cards", len(sessionCards))
+
+	// Get user progress for response
+	var wordIDs []uint
+	for _, word := range selectedWords {
+		wordIDs = append(wordIDs, word.ID)
+	}
+
+	var userWords []models.UserWord
+	if err := database.DB.Where("keycloak_user_id = ? AND word_id IN ?", userID, wordIDs).Find(&userWords).Error; err != nil {
+		log.Printf("❌ Error loading user progress: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch user progress"})
 		return
 	}
@@ -990,25 +961,295 @@ func GetStudySession(c *gin.Context) {
 	}
 
 	// Prepare response
-	wordResponses := make([]WordResponse, len(allWords))
-	for i, word := range allWords {
+	wordResponses := make([]WordResponse, len(selectedWords))
+	for i, word := range selectedWords {
 		wordResponses[i] = WordResponse{
 			Word:         word,
 			UserProgress: progressMap[word.ID],
 		}
 	}
 
-	// Shuffle the cards to randomize order (new, review, short-term cards mixed)
-	rand.Shuffle(len(wordResponses), func(i, j int) {
-		wordResponses[i], wordResponses[j] = wordResponses[j], wordResponses[i]
-	})
-
 	c.JSON(http.StatusOK, StudySessionResponse{
 		Words:        wordResponses,
 		IsExtraStudy: isExtraStudy,
+		Message:      fmt.Sprintf("Created new session with %d words", len(wordResponses)),
 	})
 }
 
+// generateSessionSeed creates a consistent seed for a user's daily session
+func generateSessionSeed(userID string, sessionDate time.Time) int64 {
+	sessionDateStr := sessionDate.Format("2006-01-02")
+	hashStr := fmt.Sprintf("%s-%s", userID, sessionDateStr)
+	seed := int64(0)
+	for _, b := range []byte(hashStr) {
+		seed = seed*31 + int64(b)
+	}
+	return seed
+}
+
+// determineCardType determines if a word is new or review for a user
+func determineCardType(word models.Word, userID string) string {
+	var userWord models.UserWord
+	err := database.DB.Where("keycloak_user_id = ? AND word_id = ?", userID, word.ID).First(&userWord).Error
+	
+	if err != nil || userWord.ReviewCount == 0 {
+		return "new"
+	}
+	return "review"
+}
+
+// selectWordsForSession selects words using the same algorithm but with consistent randomization
+func selectWordsForSession(userID, orgID string, sessionDate time.Time, deckIDs []uint,
+	limit, newCardsLimit, reviewCardsLimit, extraPercentage, extraDays int, sessionSeed int64) ([]models.Word, bool, error) {
+	
+	now := time.Now()
+	var allWords []models.Word
+	isExtraStudy := false
+	r := rand.New(rand.NewSource(sessionSeed))
+
+	log.Printf("🔍 Selecting words for user %s, decks %v", userID, deckIDs)
+	log.Printf("📊 Limits - New: %d, Review: %d, Total: %d", newCardsLimit, reviewCardsLimit, limit)
+
+	// Calculate session times
+	kst := time.FixedZone("KST", 9*60*60)
+	sessionStart := sessionDate
+	sessionEnd := sessionStart.AddDate(0, 0, 1)
+	nextReset := sessionEnd
+
+	// 1. Get short-term review cards (due now and scheduled before next 5am reset)
+	shortTermWords, err := getShortTermReviewWords(userID, deckIDs, now, nextReset)
+	if err != nil {
+		log.Printf("❌ Error getting short-term review words: %v", err)
+	}
+	allWords = append(allWords, shortTermWords...)
+
+	// 2. Get new cards (limited by daily quota)
+	newWords, err := getNewWordsForSession(userID, deckIDs, newCardsLimit, sessionStart, sessionEnd, r)
+	if err != nil {
+		log.Printf("❌ Error getting new words: %v", err)
+	}
+	allWords = append(allWords, newWords...)
+
+	// 3. Get regular review cards (limited by session quota)
+	reviewWords, err := getRegularReviewWords(userID, deckIDs, reviewCardsLimit, now, nextReset, sessionStart, sessionEnd)
+	if err != nil {
+		log.Printf("❌ Error getting review words: %v", err)
+	}
+	allWords = append(allWords, reviewWords...)
+
+	// 4. If we don't have enough words, get extra study words
+	if len(allWords) < limit {
+		isExtraStudy = true
+		extraLimit := int(float64(limit-len(allWords)) * float64(extraPercentage) / 100.0)
+		if extraLimit > 0 {
+			extraWords, err := getExtraStudyWords(userID, deckIDs, extraLimit, now, extraDays, allWords)
+			if err != nil {
+				log.Printf("❌ Error getting extra study words: %v", err)
+			}
+			allWords = append(allWords, extraWords...)
+		}
+	}
+
+	// Final shuffle with session seed for consistent order
+	r.Shuffle(len(allWords), func(i, j int) {
+		allWords[i], allWords[j] = allWords[j], allWords[i]
+	})
+
+	log.Printf("✅ Selected %d words for session (extra: %v)", len(allWords), isExtraStudy)
+	return allWords, isExtraStudy, nil
+}
+
+// getShortTermReviewWords gets words due for review within the next session reset
+func getShortTermReviewWords(userID string, deckIDs []uint, now, nextReset time.Time) ([]models.Word, error) {
+	var words []models.Word
+	var wordIDs []uint
+
+	err := database.DB.Table("words w").
+		Select("DISTINCT w.id, uw.next_review").
+		Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
+		Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.keycloak_user_id = ?", userID).
+		Where("dw.deck_id IN ? AND uw.next_review IS NOT NULL AND uw.next_review > ? AND uw.next_review <= ? AND uw.review_count > 0", deckIDs, now, nextReset).
+		Order("uw.next_review ASC").
+		Pluck("w.id", &wordIDs).Error
+
+	if err != nil {
+		return words, err
+	}
+
+	if len(wordIDs) > 0 {
+		err = database.DB.Where("id IN ?", wordIDs).
+			Preload("Synonyms").
+			Preload("Antonyms").
+			Preload("Derivatives").
+			Find(&words).Error
+	}
+
+	log.Printf("📊 Found %d short-term review words", len(words))
+	return words, err
+}
+
+// getNewWordsForSession gets new words for the session, limited by daily quota
+func getNewWordsForSession(userID string, deckIDs []uint, newCardsLimit int, sessionStart, sessionEnd time.Time, r *rand.Rand) ([]models.Word, error) {
+	var words []models.Word
+
+	// Count new cards studied in current session
+	var studiedNewCardIDs []uint
+	database.DB.Model(&models.UserWord{}).
+		Select("word_id").
+		Where("keycloak_user_id = ? AND review_count > 0 AND last_reviewed >= ? AND last_reviewed < ?", userID, sessionStart, sessionEnd).
+		Find(&studiedNewCardIDs)
+
+	sessionNewCardCount := len(studiedNewCardIDs)
+	remainingNewCards := newCardsLimit - sessionNewCardCount
+	if remainingNewCards <= 0 {
+		log.Printf("📊 New card quota exhausted: %d studied today", sessionNewCardCount)
+		return words, nil
+	}
+
+	// Get eligible new words
+	var allNewWordIDs []uint
+	query := database.DB.Table("words w").
+		Select("w.id").
+		Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
+		Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.keycloak_user_id = ?", userID).
+		Where("dw.deck_id IN ? AND uw.review_count = 0", deckIDs)
+
+	if len(studiedNewCardIDs) > 0 {
+		query = query.Where("w.id NOT IN ?", studiedNewCardIDs)
+	}
+
+	if err := query.Pluck("w.id", &allNewWordIDs).Error; err != nil {
+		return words, err
+	}
+
+	if len(allNewWordIDs) == 0 {
+		log.Printf("📊 No new words available")
+		return words, nil
+	}
+
+	// Remove duplicates and shuffle
+	uniqueWordIDs := removeDuplicateUints(allNewWordIDs)
+	if len(uniqueWordIDs) > remainingNewCards {
+		for i := len(uniqueWordIDs) - 1; i > 0; i-- {
+			j := r.Intn(i + 1)
+			uniqueWordIDs[i], uniqueWordIDs[j] = uniqueWordIDs[j], uniqueWordIDs[i]
+		}
+		uniqueWordIDs = uniqueWordIDs[:remainingNewCards]
+	}
+
+	// Load words with relations
+	if len(uniqueWordIDs) > 0 {
+		err := database.DB.Where("id IN ?", uniqueWordIDs).
+			Preload("Synonyms").
+			Preload("Antonyms").
+			Preload("Derivatives").
+			Find(&words).Error
+		if err != nil {
+			return words, err
+		}
+	}
+
+	log.Printf("📊 Found %d new words (remaining quota: %d)", len(words), remainingNewCards)
+	return words, nil
+}
+
+// getRegularReviewWords gets regular review words for the session
+func getRegularReviewWords(userID string, deckIDs []uint, reviewCardsLimit int, now, nextReset, sessionStart, sessionEnd time.Time) ([]models.Word, error) {
+	var words []models.Word
+
+	// Count review cards studied in current session
+	var sessionReviewCardCount int64
+	database.DB.Model(&models.UserWord{}).
+		Where("keycloak_user_id = ? AND last_reviewed >= ? AND last_reviewed < ? AND created_at < ?", userID, sessionStart, sessionEnd, sessionStart).
+		Count(&sessionReviewCardCount)
+
+	remainingReviewCards := reviewCardsLimit - int(sessionReviewCardCount)
+	if remainingReviewCards <= 0 {
+		log.Printf("📊 Review card quota exhausted: %d studied today", sessionReviewCardCount)
+		return words, nil
+	}
+
+	// Get regular review words (excluding short-term ones)
+	var wordIDs []uint
+	err := database.DB.Table("words w").
+		Select("DISTINCT w.id, COALESCE(uw.familiarity, 0) as familiarity, uw.last_reviewed").
+		Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
+		Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.keycloak_user_id = ?", userID).
+		Where("dw.deck_id IN ? AND uw.next_review IS NOT NULL AND uw.next_review <= ? AND uw.review_count > 0 AND NOT (uw.next_review > ? AND uw.next_review <= ?)", deckIDs, now, now, nextReset).
+		Order("COALESCE(uw.familiarity, 0) ASC, uw.last_reviewed ASC").
+		Limit(remainingReviewCards).
+		Pluck("w.id", &wordIDs).Error
+
+	if err != nil {
+		return words, err
+	}
+
+	if len(wordIDs) > 0 {
+		err = database.DB.Where("id IN ?", wordIDs).
+			Preload("Synonyms").
+			Preload("Antonyms").
+			Preload("Derivatives").
+			Find(&words).Error
+	}
+
+	log.Printf("📊 Found %d regular review words (remaining quota: %d)", len(words), remainingReviewCards)
+	return words, err
+}
+
+// getExtraStudyWords gets additional words for extra study
+func getExtraStudyWords(userID string, deckIDs []uint, extraLimit int, now time.Time, extraDays int, existingWords []models.Word) ([]models.Word, error) {
+	var words []models.Word
+
+	if extraLimit <= 0 {
+		return words, nil
+	}
+
+	futureDate := now.AddDate(0, 0, extraDays)
+	var existingWordIDs []uint
+	for _, word := range existingWords {
+		existingWordIDs = append(existingWordIDs, word.ID)
+	}
+
+	var wordIDs []uint
+	query := database.DB.Table("words w").
+		Select("DISTINCT w.id, uw.next_review").
+		Joins("INNER JOIN deck_words dw ON w.id = dw.word_id").
+		Joins("INNER JOIN user_words uw ON w.id = uw.word_id AND uw.keycloak_user_id = ?", userID).
+		Where("dw.deck_id IN ? AND uw.next_review > ? AND uw.next_review <= ?", deckIDs, now, futureDate)
+
+	if len(existingWordIDs) > 0 {
+		query = query.Where("w.id NOT IN ?", existingWordIDs)
+	}
+
+	err := query.Order("uw.next_review ASC").Limit(extraLimit).Pluck("w.id", &wordIDs).Error
+	if err != nil {
+		return words, err
+	}
+
+	if len(wordIDs) > 0 {
+		err = database.DB.Where("id IN ?", wordIDs).
+			Preload("Synonyms").
+			Preload("Antonyms").
+			Preload("Derivatives").
+			Find(&words).Error
+	}
+
+	log.Printf("📊 Found %d extra study words", len(words))
+	return words, err
+}
+
+// removeDuplicateUints removes duplicate uint values from a slice
+func removeDuplicateUints(slice []uint) []uint {
+	wordIDMap := make(map[uint]bool)
+	var unique []uint
+	for _, id := range slice {
+		if !wordIDMap[id] {
+			wordIDMap[id] = true
+			unique = append(unique, id)
+		}
+	}
+	return unique
+}
 
 // Helper function to extract word IDs from a slice of words
 func getWordIDs(words []models.Word) []uint {

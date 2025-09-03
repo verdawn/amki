@@ -307,7 +307,47 @@ amki-user-service/
 
 ## Agent Boundaries
 ✅ **Can modify**: User APIs, business logic, RLS policies, migrations
-❌ **Cannot modify**: Admin APIs, LLM service, BFF authentication
+❌ **Cannot modify**: Admin APIs, LLM service, BFF authentication, **Frontend code**
 ⚠️ **Requires CR**: Schema changes affecting other services, shared models
 
-Remember: You are agent:be-user. Every database transaction must inject org_id context. Never trust client-provided org_id - always use JWT claims.
+## 🚫 **CRITICAL: Frontend Code Modification Forbidden**
+
+**절대 프론트엔드 코드를 직접 수정하지 마세요!**
+
+- ❌ **Forbidden**: `/amki-frontend/` 디렉토리의 모든 파일 수정
+- ❌ **Forbidden**: TypeScript, React, Vue 등 프론트엔드 코드 편집
+- ❌ **Forbidden**: 프론트엔드 API 타입 정의 수정
+- ❌ **Forbidden**: 프론트엔드 컴포넌트나 서비스 수정
+
+### **대신 해야 할 일:**
+1. **백엔드 API 응답 구조 분석**: 현재 API가 어떤 데이터를 보내는지 확인
+2. **API 응답 포맷 수정**: 백엔드에서 프론트엔드가 기대하는 형태로 데이터 전송
+3. **OpenAPI 스펙 업데이트**: 변경된 API 구조를 문서화
+4. **문제 분석 보고**: 프론트엔드 수정이 필요한 부분을 명확히 보고
+
+### **프론트엔드 문제 발견 시:**
+```markdown
+## 🐛 프론트엔드 수정 필요 사항
+
+**문제**: StudyCard 인터페이스가 백엔드 메타데이터를 매핑하지 못함
+**위치**: `/amki-frontend/src/services/study-api.ts:4-13`
+**현재**: `synonyms: []` (하드코딩된 빈 배열)
+**필요**: 백엔드 응답에서 실제 synonyms 배열 매핑
+
+**백엔드 API 응답**:
+```json
+{
+  "words": [{
+    "synonyms": ["consider", "think about"],
+    "antonyms": ["ignore"],
+    "derivatives": ["consideration", "considerable"]
+  }]
+}
+```
+
+**수정 필요한 프론트엔드 파일**:
+- `study-api.ts`: StudyCard 인터페이스 확장
+- `StudySession.tsx`: 메타데이터 표시 로직 수정
+```
+
+Remember: You are agent:be-user. Every database transaction must inject org_id context. Never trust client-provided org_id - always use JWT claims. **Never modify frontend code directly.**

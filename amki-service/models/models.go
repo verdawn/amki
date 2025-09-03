@@ -246,6 +246,47 @@ type LearningStat struct {
 	Word Word `json:"word"` // User relation removed due to Keycloak migration
 }
 
+// StudySession represents a daily learning session for consistent card delivery
+type StudySession struct {
+	ID             uint      `json:"id" gorm:"primaryKey"`
+	KeycloakUserID string    `json:"keycloak_user_id" gorm:"column:keycloak_user_id;type:uuid;not null"`
+	OrgID          string    `json:"org_id" gorm:"column:org_id;default:default"`
+	SessionDate    time.Time `json:"session_date" gorm:"not null"` // Session date (5am KST reset)
+	StudyMode      string    `json:"study_mode" gorm:"default:mixed"` // mixed, korean, english
+	DeckFilter     string    `json:"deck_filter"` // Comma-separated deck IDs or "all"
+	NewCardsLimit  int       `json:"new_cards_limit" gorm:"default:20"`
+	ReviewLimit    int       `json:"review_limit" gorm:"default:50"`
+	TotalCards     int       `json:"total_cards" gorm:"default:0"`
+	StudiedCards   int       `json:"studied_cards" gorm:"default:0"`
+	CorrectCount   int       `json:"correct_count" gorm:"default:0"`
+	SessionSeed    int64     `json:"session_seed" gorm:"not null"` // For consistent randomization
+	IsCompleted    bool      `json:"is_completed" gorm:"default:false"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	
+	// Relations
+	SessionCards []SessionCard `json:"session_cards"`
+}
+
+// SessionCard represents individual cards within a study session
+type SessionCard struct {
+	ID               uint      `json:"id" gorm:"primaryKey"`
+	StudySessionID   uint      `json:"study_session_id" gorm:"not null"`
+	WordID           uint      `json:"word_id" gorm:"not null"`
+	CardOrder        int       `json:"card_order" gorm:"not null"` // Order within session
+	CardType         string    `json:"card_type" gorm:"not null"`  // new, review
+	IsReviewed       bool      `json:"is_reviewed" gorm:"default:false"`
+	IsCorrect        *bool     `json:"is_correct"` // null if not reviewed yet
+	ReviewedAt       *time.Time `json:"reviewed_at"`
+	Confidence       *int      `json:"confidence"` // 1-5 scale
+	ResponseTimeMs   *int      `json:"response_time_ms"`
+	CreatedAt        time.Time `json:"created_at"`
+	
+	// Relations
+	StudySession StudySession `json:"study_session"`
+	Word         Word         `json:"word"`
+}
+
 // MigrationLog tracks database migrations
 type MigrationLog struct {
 	ID          uint      `json:"id" gorm:"primaryKey"`

@@ -800,29 +800,75 @@ func GetUserServiceSpec() *OpenAPISpec {
 									Schema: Schema{
 										Type: "object",
 										Properties: map[string]Schema{
-											"cards": {
+											"words": {
 												Type: "array",
 												Items: &Schema{
 													Type: "object",
 													Properties: map[string]Schema{
-														"id": {Type: "string"},
+														"id": {Type: "integer"},
 														"word": {Type: "string"},
-														"definition": {Type: "string"},
-														"card_type": {Type: "string", Example: "new"},
-														"due_date": {Type: "string"},
-														"difficulty": {Type: "number"},
+														"korean_def": {Type: "string"},
+														"english_def": {Type: "string"},
+														"pronunciation": {Type: "string"},
+														"etymology": {Type: "string"},
+														"status": {Type: "string"},
+														"created_at": {Type: "string", Format: "date-time"},
+														"updated_at": {Type: "string", Format: "date-time"},
+														"synonyms": {
+															Type: "array",
+															Items: &Schema{
+																Type: "object",
+																Properties: map[string]Schema{
+																	"id": {Type: "integer"},
+																	"word_id": {Type: "integer"},
+																	"synonym": {Type: "string"},
+																},
+															},
+														},
+														"antonyms": {
+															Type: "array",
+															Items: &Schema{
+																Type: "object",
+																Properties: map[string]Schema{
+																	"id": {Type: "integer"},
+																	"word_id": {Type: "integer"},
+																	"antonym": {Type: "string"},
+																},
+															},
+														},
+														"derivatives": {
+															Type: "array",
+															Items: &Schema{
+																Type: "object",
+																Properties: map[string]Schema{
+																	"id": {Type: "integer"},
+																	"word_id": {Type: "integer"},
+																	"derivative": {Type: "string"},
+																},
+															},
+														},
+														"user_progress": {
+															Type: "object",
+															Properties: map[string]Schema{
+																"id": {Type: "integer"},
+																"keycloak_user_id": {Type: "string"},
+																"word_id": {Type: "integer"},
+																"familiarity": {Type: "integer"},
+																"last_reviewed": {Type: "string", Format: "date-time"},
+																"next_review": {Type: "string", Format: "date-time"},
+																"review_count": {Type: "integer"},
+																"correct_count": {Type: "integer"},
+																"interval_days": {Type: "number"},
+																"ease_factor": {Type: "number"},
+																"mastery_level": {Type: "number"},
+																"confidence_score": {Type: "number"},
+															},
+														},
 													},
 												},
 											},
-											"session_stats": {
-												Type: "object",
-												Properties: map[string]Schema{
-													"total_cards": {Type: "integer"},
-													"new_cards": {Type: "integer"},
-													"review_cards": {Type: "integer"},
-													"due_cards": {Type: "integer"},
-												},
-											},
+											"is_extra_study": {Type: "boolean"},
+											"message": {Type: "string"},
 										},
 									},
 								},
