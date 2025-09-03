@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AMKI API Documentation</title>
+  <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist@5.0.0/swagger-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    html {
+      box-sizing: border-box;
+      overflow: -moz-scrollbars-vertical;
+      overflow-y: scroll;
+    }
+    *, *:before, *:after {
+      box-sizing: inherit;
+    }
+    body {
+      margin: 0;
+      background: #fafafa;
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    }
+    
+    /* 한글 폰트 전역 적용 */
+    * {
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif !important;
+    }
+    
+    .header {
+      background: #89bf04;
+      color: white;
+      padding: 15px 20px;
+      text-align: center;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .header h1 {
+      margin: 0;
+      font-size: 24px;
+    }
+    
+    .header p {
+      margin: 5px 0 0 0;
+      opacity: 0.9;
+      font-size: 14px;
+    }
+    
+    .tab-container {
+      background: white;
+      border-bottom: 1px solid #d4d4d4;
+      padding: 0 20px;
+    }
+    
+    .tabs {
+      display: flex;
+      gap: 0;
+    }
+    
+    .tab {
+      padding: 15px 25px;
+      cursor: pointer;
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      font-size: 14px;
+      font-weight: 600;
+      color: #3b4151;
+      transition: all 0.2s ease;
+      position: relative;
+    }
+    
+    .tab:hover {
+      color: #89bf04;
+      border-bottom-color: #89bf04;
+    }
+    
+    .tab.active {
+      color: #89bf04;
+      border-bottom-color: #89bf04;
+    }
+    
+    .tab-content {
+      display: none;
+    }
+    
+    .tab-content.active {
+      display: block;
+    }
+    
+    .service-info {
+      background: #f7f7f7;
+      padding: 15px 20px;
+      margin: 0;
+      border-bottom: 1px solid #d4d4d4;
+      font-size: 14px;
+      color: #3b4151;
+      font-weight: 500;
+    }
+    
+    #swagger-ui-user, #swagger-ui-admin, #swagger-ui-bff {
+      max-width: 100% !important;
+    }
+    
+    /* Swagger UI 내부 한글 폰트 강제 적용 */
+    .swagger-ui * {
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif !important;
+    }
+    
+    .swagger-ui .info .title,
+    .swagger-ui .opblock-tag,
+    .swagger-ui .opblock-summary-description,
+    .swagger-ui .parameter__name,
+    .swagger-ui .response-col_description,
+    .swagger-ui .response-col_status,
+    .swagger-ui .model-title,
+    .swagger-ui .prop-name,
+    .swagger-ui .prop-type {
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>🚀 AMKI API Documentation</h1>
+    <p>통합 API 문서 - Backend Services & BFF Gateway</p>
+  </div>
+
+  <div class="tab-container">
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('be-user')">🔵 BE: User Service</button>
+      <button class="tab" onclick="showTab('be-admin')">🔴 BE: Admin Service</button>
+      <button class="tab" onclick="showTab('bff')">🟡 BFF: Gateway</button>
+    </div>
+  </div>
+
+  <div id="be-user" class="tab-content active">
+    <div class="service-info">
+      <strong>Backend User Service</strong> - Port 8081 | 사용자 API (단어 관리, 학습 진행, 덱 관리)
+    </div>
+    <div id="swagger-ui-user"></div>
+  </div>
+
+  <div id="be-admin" class="tab-content">
+    <div class="service-info">
+      <strong>Backend Admin Service</strong> - Port 8082 | 관리자 API (사용자 관리, 공개 덱 관리, 시스템 관리)
+    </div>
+    <div id="swagger-ui-admin"></div>
+  </div>
+
+  <div id="bff" class="tab-content">
+    <div class="service-info">
+      <strong>BFF (Backend for Frontend)</strong> - Port 8080 | API 게이트웨이 & 세션 관리
+    </div>
+    <div id="swagger-ui-bff"></div>
+  </div>
+
+  <script src="https://unpkg.com/swagger-ui-dist@5.0.0/swagger-ui-bundle.js" charset="UTF-8"></script>
+  <script src="https://unpkg.com/swagger-ui-dist@5.0.0/swagger-ui-standalone-preset.js" charset="UTF-8"></script>
+  <script>
+    let swaggerInstances = {};
+
+    function showTab(tabName) {
+      // Hide all tabs
+      document.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.remove('active');
+      });
+      document.querySelectorAll('.tab').forEach(tab => {
+        tab.classList.remove('active');
+      });
+
+      // Show selected tab
+      document.getElementById(tabName).classList.add('active');
+      event.target.classList.add('active');
+
+      // Initialize Swagger UI if not already done
+      if (!swaggerInstances[tabName]) {
+        initializeSwagger(tabName);
+      }
+    }
+
+    function initializeSwagger(tabName) {
+      let url, domId;
+      
+      switch(tabName) {
+        case 'be-user':
+          url = 'http://192.168.0.202:8081/openapi.json';
+          domId = '#swagger-ui-user';
+          break;
+        case 'be-admin':
+          url = 'http://192.168.0.202:8082/openapi.json';
+          domId = '#swagger-ui-admin';
+          break;
+        case 'bff':
+          url = 'http://192.168.0.202:8080/openapi.json';
+          domId = '#swagger-ui-bff';
+          break;
+      }
+
+      if (url && domId) {
+        try {
+          swaggerInstances[tabName] = SwaggerUIBundle({
+            url: url,
+            dom_id: domId,
+            deepLinking: true,
+            presets: [
+              SwaggerUIBundle.presets.apis,
+              SwaggerUIStandalonePreset
+            ],
+            plugins: [
+              SwaggerUIBundle.plugins.DownloadUrl
+            ],
+            layout: "StandaloneLayout",
+            tryItOutEnabled: true,
+            requestInterceptor: (request) => {
+              console.log('Request:', request);
+              return request;
+            },
+            responseInterceptor: (response) => {
+              console.log('Response:', response);
+              return response;
+            },
+            onComplete: () => {
+              console.log(`Swagger UI for ${tabName} loaded successfully`);
+            },
+            onFailure: (error) => {
+              console.error(`Failed to load Swagger UI for ${tabName}:`, error);
+              document.querySelector(domId).innerHTML = `
+                <div style="padding: 40px; text-align: center; color: #666;">
+                  <h3>API 스펙을 로드할 수 없습니다</h3>
+                  <p>URL: ${url}</p>
+                  <p>오류: ${error.message || 'Unknown error'}</p>
+                  <button onclick="initializeSwagger('${tabName}')" style="padding: 10px 20px; margin-top: 20px; cursor: pointer;">다시 시도</button>
+                </div>
+              `;
+            }
+          });
+        } catch (error) {
+          console.error(`Error initializing Swagger UI for ${tabName}:`, error);
+        }
+      }
+    }
+
+    window.onload = function() {
+      // Wait a bit for DOM to be fully ready
+      setTimeout(() => {
+        initializeSwagger('be-user');
+      }, 100);
+    }
+  </script>
+</body>
+</html>
