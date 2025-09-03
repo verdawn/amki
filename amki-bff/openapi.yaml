@@ -221,25 +221,6 @@ paths:
         '502':
           description: Backend service unavailable
 
-  /api/study/due:
-    get:
-      tags:
-        - User Service
-      summary: Get due study cards
-      description: Proxy to user service - get cards due for study
-      responses:
-        '200':
-          description: Due study cards
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: object
-        '401':
-          description: Unauthorized - session required
-        '502':
-          description: Backend service unavailable
 
   /api/words:
     get:
@@ -772,64 +753,105 @@ paths:
           description: Backend service unavailable
 
   # Study session endpoints
-  /api/study/session:
+  /api/study/start:
     get:
       tags:
-        - User Service
-      summary: Get study session
-      description: Proxy to user service - get study session with cards based on spaced repetition
+        - Study Integration
+      summary: Start integrated study session
+      description: Combined endpoint that aggregates study session, due words, and statistics into a single response
       parameters:
+        - name: limit
+          in: query
+          description: Maximum number of study cards to return
+          schema:
+            type: integer
+            example: 20
+            default: 20
         - name: decks
           in: query
-          description: Comma-separated deck IDs
+          description: Comma-separated deck IDs to include
           schema:
             type: string
             example: "1,2,3"
-        - name: limit
-          in: query
-          description: Maximum number of cards
-          schema:
-            type: integer
-            example: 70
-        - name: new_cards_limit
+        - name: new_cards
           in: query
           description: Maximum number of new cards
           schema:
             type: integer
-            example: 20
-        - name: review_cards_limit
-          in: query
-          description: Maximum number of review cards
-          schema:
-            type: integer
-            example: 50
-        - name: mode
-          in: query
-          description: Study mode (korean/english)
-          schema:
-            type: string
-            example: "korean"
-        - name: extra_percentage
-          in: query
-          description: Extra cards percentage
-          schema:
-            type: integer
-            example: 20
-        - name: extra_days
-          in: query
-          description: Extra days for due cards
-          schema:
-            type: integer
-            example: 3
+            example: 10
       responses:
         '200':
-          description: Study session cards
-        '400':
-          description: Bad request
+          description: Integrated study session data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  words:
+                    type: array
+                    description: Study session words with complete data
+                    items:
+                      $ref: '#/components/schemas/StudyWord'
+                  is_extra_study:
+                    type: boolean
+                    description: Whether this includes extra study cards
+                  message:
+                    type: string
+                    description: Session status message
+                  total_due:
+                    type: integer
+                    description: Total number of words due for review
+                  due_words:
+                    type: array
+                    description: Preview of due words
+                    items:
+                      $ref: '#/components/schemas/StudyWord'
+                  stats:
+                    type: object
+                    description: User's study statistics
+                    properties:
+                      due_words:
+                        type: integer
+                      mastered_words:
+                        type: integer
+                      retention_rate:
+                        type: number
+                      total_words:
+                        type: integer
+                      weekly_stats:
+                        type: object
+                        properties:
+                          sessions:
+                            type: integer
+                          words_studied:
+                            type: integer
+                          correct_answers:
+                            type: integer
+                      familiarity_distribution:
+                        type: object
+                        description: Distribution by familiarity level (0-5)
+                  session_type:
+                    type: string
+                    description: Type of session created
+                    example: "integrated"
+                  created_at:
+                    type: string
+                    format: date-time
+                    description: Session creation timestamp
         '401':
           description: Unauthorized - session required
-        '502':
-          description: Backend service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+        - BFFSession: []
 
   /api/study/sessions:
     post:
@@ -941,19 +963,6 @@ paths:
         '502':
           description: Backend service unavailable
 
-  /api/study/stats:
-    get:
-      tags:
-        - User Service
-      summary: Get study statistics
-      description: Proxy to user service - get comprehensive study statistics
-      responses:
-        '200':
-          description: Study statistics
-        '401':
-          description: Unauthorized - session required
-        '502':
-          description: Backend service unavailable
 
   /auth/info:
     get:

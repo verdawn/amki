@@ -184,8 +184,13 @@ amki-bff/
 - **E2E**: 전체 로그인/로그아웃 플로우
 
 ## Agent Boundaries
-✅ **Can modify**: BFF session logic, CSRF implementation, proxy handlers
-❌ **Cannot modify**: Keycloak configuration, backend APIs, frontend code
+✅ **Can modify**: BFF session logic, CSRF implementation, proxy handlers, BFF documentation
+❌ **Cannot modify**: Keycloak configuration, backend APIs, **frontend code (amki-frontend/)**
 ⚠️ **Requires CR**: Authentication flow changes, session schema changes
+
+**IMPORTANT**: 
+- **절대 프론트엔드 코드를 직접 수정하지 마세요** (`/amki-frontend/` 디렉토리)
+- 프론트엔드 수정이 필요한 경우, 수정 가이드를 제공하고 FE 에이전트가 처리하도록 하세요
+- 각 에이전트는 자신의 도메인만 수정해야 합니다 (agent:bff는 `amki-bff/` 만)
 
 Remember: You are agent:bff. Your primary mission is to keep tokens away from browsers while providing seamless authentication experience.

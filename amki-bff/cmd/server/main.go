@@ -61,15 +61,31 @@ func main() {
 	// Security headers middleware
 	r.Use(middleware.SecurityHeaders())
 
-	// Health check
-	r.GET("/health", func(c *gin.Context) {
+	// Root endpoint
+	r.GET("/", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"service": "AMKI BFF Service",
+			"version": "v1.0.0",
+			"status":  "running",
+		})
+	})
+
+	// Health check endpoints (support both GET and HEAD methods)
+	healthHandler := func(c *gin.Context) {
 		logger.Debug("Health check requested from %s", c.ClientIP())
 		c.JSON(http.StatusOK, gin.H{
 			"status":  "healthy",
 			"service": "AMKI BFF Service",
 			"timestamp": time.Now().Unix(),
 		})
-	})
+	}
+	
+	r.GET("/health", healthHandler)
+	r.HEAD("/health", healthHandler)
+	
+	// API health endpoint for consistency
+	r.GET("/api/health", healthHandler)
+	r.HEAD("/api/health", healthHandler)
 
 	// OpenAPI specification endpoint
 	r.GET("/openapi.json", func(c *gin.Context) {
@@ -100,6 +116,9 @@ func main() {
 	// Proxy routes to backend services
 	proxyHandler := handlers.NewProxyHandler()
 	
+	// Study integration handler for combined APIs
+	studyHandler := handlers.NewStudyHandler()
+	
 	// User service proxy (with session validation) - based on OpenAPI spec 8081
 	api := r.Group("/api")
 	api.Use(middleware.SessionRequired())
@@ -110,13 +129,13 @@ func main() {
 		// Analytics and learning stats
 		api.GET("/analytics/learning", proxyHandler.ProxyToUserService)
 		
-		// Study session management
-		api.GET("/study/due", proxyHandler.ProxyToUserService)
-		api.GET("/study/session", proxyHandler.ProxyToUserService)
+		// Study session management - integrated endpoint
+		api.GET("/study/start", studyHandler.StartStudySession)
+		
+		// Study action endpoints (keep these)
 		api.POST("/study/sessions", proxyHandler.ProxyToUserService)
 		api.PUT("/study/sessions/:id/complete", proxyHandler.ProxyToUserService)
 		api.POST("/study/answer", proxyHandler.ProxyToUserService)
-		api.GET("/study/stats", proxyHandler.ProxyToUserService)
 		
 		// Word learning management
 		api.GET("/words", proxyHandler.ProxyToUserService)
