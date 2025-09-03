@@ -30,10 +30,11 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
 
 
   return (
-    <div className="h-screen bg-white flex flex-col overflow-hidden">
-      {/* Header */}
-      <header className="border-b border-gray-200 flex-shrink-0">
-        <div className="px-4 py-3">
+    <div className="h-screen bg-black flex flex-col overflow-hidden">
+      <div className="flex-1 bg-white rounded-3xl flex flex-col overflow-hidden">
+        {/* Header */}
+        <header className="border-b border-gray-200 flex-shrink-0">
+          <div className="px-4 py-3">
           <div className="flex justify-between items-center">
             <div className="flex items-center space-x-3">
               <h1 
@@ -284,6 +285,10 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
           </button>
         </div>
       </nav>
+      </div>
+      
+      {/* Bottom safe area for iPhone home indicator */}
+      <div className="h-6 bg-black sm:hidden"></div>
     </div>
   )
 }

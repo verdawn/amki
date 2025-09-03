@@ -1,7 +1,8 @@
 // Base API configuration and utilities
 import { bffAuthService } from './keycloakService'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || ''
+// Use empty string for relative URLs when using Vite proxy
+const API_BASE_URL = import.meta.env.VITE_USE_PROXY === 'true' ? '' : (import.meta.env.VITE_API_URL || '')
 
 export interface RequestOptions extends RequestInit {
   token?: string
@@ -40,6 +41,25 @@ class ApiClient {
   }
 
   private buildURL(endpoint: string, params?: Record<string, any>): string {
+    // For proxy mode (empty baseURL), use relative URLs only
+    if (!this.baseURL || this.baseURL === '') {
+      let url = endpoint
+      if (params) {
+        const searchParams = new URLSearchParams()
+        Object.entries(params).forEach(([key, value]) => {
+          if (value !== undefined && value !== null && value !== '') {
+            searchParams.append(key, value.toString())
+          }
+        })
+        const queryString = searchParams.toString()
+        if (queryString) {
+          url += '?' + queryString
+        }
+      }
+      return url
+    }
+    
+    // For absolute URLs
     const url = new URL(`${this.baseURL}${endpoint}`)
     if (params) {
       Object.entries(params).forEach(([key, value]) => {

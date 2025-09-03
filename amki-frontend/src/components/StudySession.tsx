@@ -62,7 +62,7 @@ const StudySession: React.FC<StudySessionProps> = () => {
   const [, setStudiedCount] = useState(0)
   const [noMoreCards, setNoMoreCards] = useState(false)
   const [studyStarted, setStudyStarted] = useState(false)
-  
+  const [showExtraInfo, setShowExtraInfo] = useState(false) // 동의어/반의어/파생어 표시 여부
   
   // 남은 카드 수 추적
   const [remainingNewCards, setRemainingNewCards] = useState(0)
@@ -180,35 +180,93 @@ const StudySession: React.FC<StudySessionProps> = () => {
       const activeDeckIds = selectedDeckIds.length > 0 ? selectedDeckIds : availableDecks.map(deck => deck.id)
       console.log('선택된 덱:', activeDeckIds)
 
-      const words = await StudyAPI.getStudySession({
-        deck_id: selectedDeckIds.length === 1 ? selectedDeckIds[0] : undefined,
-        mode: languageMode,
-        limit: newCardsLimit + reviewCardsLimit,
-        new_cards_limit: newCardsLimit,
-        review_cards_limit: reviewCardsLimit,
-        extra_percentage: savedSettings.extraStudyPercentage,
-        extra_days: savedSettings.extraStudyDays
+      console.log('🎯 Trying to get study session...')
+      console.log('🔐 Checking authentication status...')
+      
+      // Use new integrated study session API with fallback
+      console.log('📚 Starting integrated study session...')
+      let words = []
+      
+      try {
+        const integratedResponse = await StudyAPI.startIntegratedStudySession({
+          limit: newCardsLimit + reviewCardsLimit,
+          decks: selectedDeckIds.length > 0 ? selectedDeckIds.join(',') : undefined,
+          new_cards: newCardsLimit
+        })
+        
+        console.log('📦 Integrated response received:', integratedResponse)
+        console.log('📦 Response type:', typeof integratedResponse)
+        console.log('📦 Response keys:', Object.keys(integratedResponse || {}))
+        
+        // Extract words from integrated response
+        words = integratedResponse?.words || []
+        console.log('📝 Extracted words:', words.length, 'items')
+        
+      } catch (integratedError) {
+        console.error('❌ Integrated API failed, falling back to individual APIs:', integratedError)
+        
+        // Fallback to old individual API calls
+        words = await StudyAPI.getDueCards()
+        console.log('📋 Due cards result:', words)
+        
+        // If no due cards, try full study session
+        if (!words || words.length === 0) {
+          console.log('📚 No due cards found, trying study session...')
+          words = await StudyAPI.getStudySession({
+            deck_id: selectedDeckIds.length === 1 ? selectedDeckIds[0] : undefined,
+            mode: languageMode,
+            limit: newCardsLimit + reviewCardsLimit,
+            new_cards_limit: newCardsLimit,
+            review_cards_limit: reviewCardsLimit,
+            extra_percentage: savedSettings.extraStudyPercentage,
+            extra_days: savedSettings.extraStudyDays
+          })
+        }
+      }
+        
+      console.log('🔍 API 응답 상세 분석:', {
+        words: words,
+        wordsLength: words?.length,
+        wordsType: typeof words,
+        isArray: Array.isArray(words),
+        firstWord: words?.[0],
+        firstWordKeys: words?.[0] ? Object.keys(words[0]) : [],
+        firstWordSynonyms: words?.[0]?.synonyms,
+        firstWordAntonyms: words?.[0]?.antonyms,
+        firstWordDerivatives: words?.[0]?.derivatives
       })
       
-      console.log('API 응답:', words)
-      console.log('첫 번째 단어 상세:', words?.[0])
-      
       if (words && words.length > 0) {
+        console.log('✅ 단어 데이터 변환 시작:', words.length, '개 단어')
         // Convert StudyCard to StudyWord format
-        const studyWords = words.map(card => ({
-          id: parseInt(card.id),
-          word: card.word,
-          korean_def: card.definition,
-          english_def: card.definition,
-          pronunciation: '',
-          etymology: '',
-          synonyms: [],
-          antonyms: [],
-          derivatives: [],
-          examples: [],
-          difficulty_level: 1,
-          user_progress: null
-        }))
+        const studyWords = words.map((card, index) => {
+          console.log(`📝 단어 ${index + 1} 원본 데이터:`, card)
+          
+          // OAS 스펙에 맞는 데이터 구조로 변환
+          const transformedCard = {
+            id: typeof card.id === 'string' ? parseInt(card.id) : card.id,
+            word: card.word,
+            korean_def: card.korean_def || card.definition || '정의가 없습니다',
+            english_def: card.english_def || card.definition || 'No definition available',
+            pronunciation: card.pronunciation || (card.word ? `/${card.word}/` : ''),
+            etymology: undefined, // 어원은 표시하지 않음
+            // OAS 스펙의 배열 형태로 변환
+            synonyms: Array.isArray(card.synonyms)
+              ? card.synonyms.map(syn => typeof syn === 'string' ? syn : syn?.synonym || syn).filter(Boolean)
+              : [],
+            antonyms: Array.isArray(card.antonyms)
+              ? card.antonyms.map(ant => typeof ant === 'string' ? ant : ant?.antonym || ant).filter(Boolean)
+              : [],
+            derivatives: Array.isArray(card.derivatives)
+              ? card.derivatives.map(der => typeof der === 'string' ? der : der?.derivative || der).filter(Boolean)
+              : [],
+            examples: card.examples || (card.word ? [{ example: `This is ${card.word}.`, translation: `이것은 ${card.korean_def || card.definition}입니다.` }] : []),
+            difficulty_level: 1,
+            user_progress: card.user_progress || null
+          }
+          console.log(`📝 변환된 단어 ${index + 1}:`, transformedCard)
+          return transformedCard
+        });
         
         setStudyWords(studyWords)
         setCurrentIndex(0)
@@ -278,6 +336,7 @@ const StudySession: React.FC<StudySessionProps> = () => {
       // 새로고침된 카드 목록에서 현재 인덱스 조정
       setCurrentIndex(0)
       setShowAnswer(false)
+      setShowExtraInfo(false) // 추가 정보도 접기
     } catch (error) {
       console.error('답안 제출 실패:', error)
     }
@@ -343,6 +402,10 @@ const StudySession: React.FC<StudySessionProps> = () => {
   useEffect(() => {
     updateRemainingCards()
   }, [currentIndex, studyWords])
+
+  useEffect(() => {
+    console.log('🔍 showAnswer 상태 변경됨:', showAnswer, '현재 단어:', studyWords[currentIndex]?.word)
+  }, [showAnswer, currentIndex])
 
   // 로딩 상태
   if (loading) {
@@ -610,77 +673,79 @@ const StudySession: React.FC<StudySessionProps> = () => {
                     )}
                   </div>
 
-                  {/* 어원 */}
-                  {currentWord.etymology && (
+                  {/* 추가 정보 토글 버튼 */}
+                  {((currentWord.synonyms && Array.isArray(currentWord.synonyms) && currentWord.synonyms.length > 0) ||
+                    (currentWord.antonyms && Array.isArray(currentWord.antonyms) && currentWord.antonyms.length > 0) ||
+                    (currentWord.derivatives && Array.isArray(currentWord.derivatives) && currentWord.derivatives.length > 0)) && (
                     <div className="border-t border-gray-200 pt-2">
-                      <h4 className="text-sm font-semibold text-gray-600 mb-1">어원 (Etymology)</h4>
-                      <p className="text-sm text-gray-600">{currentWord.etymology}</p>
+                      <button
+                        onClick={() => setShowExtraInfo(!showExtraInfo)}
+                        className="flex items-center justify-center w-full p-2 text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded transition-colors"
+                      >
+                        <svg 
+                          className={`w-4 h-4 transition-transform mr-2 ${showExtraInfo ? 'rotate-180' : ''}`}
+                          fill="none" 
+                          stroke="currentColor" 
+                          viewBox="0 0 24 24"
+                        >
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                        {showExtraInfo ? '추가 정보 접기' : '추가 정보 보기'}
+                      </button>
                     </div>
                   )}
 
-                  {/* 동의어 */}
-                  {currentWord.synonyms && Array.isArray(currentWord.synonyms) && currentWord.synonyms.length > 0 && (
-                    <div className="border-t border-gray-200 pt-2">
-                      <h4 className="text-sm font-semibold text-gray-600 mb-1">동의어 (Synonyms)</h4>
-                      <div className="overflow-x-auto">
-                        <div className="flex gap-1" style={{minWidth: 'max-content'}}>
-                          {currentWord.synonyms.slice(0, 5).map((synonym, idx) => (
-                            <span key={idx} className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-full whitespace-nowrap">
-                              {typeof synonym === 'string' ? synonym : synonym?.synonym || 'Unknown'}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* 반의어 */}
-                  {currentWord.antonyms && Array.isArray(currentWord.antonyms) && currentWord.antonyms.length > 0 && (
-                    <div className="border-t border-gray-200 pt-2">
-                      <h4 className="text-sm font-semibold text-gray-600 mb-1">반의어 (Antonyms)</h4>
-                      <div className="overflow-x-auto">
-                        <div className="flex gap-1" style={{minWidth: 'max-content'}}>
-                          {currentWord.antonyms.slice(0, 5).map((antonym, idx) => (
-                            <span key={idx} className="px-2 py-1 bg-red-100 text-red-700 text-xs rounded-full whitespace-nowrap">
-                              {typeof antonym === 'string' ? antonym : antonym?.antonym || 'Unknown'}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* 파생어 */}
-                  {currentWord.derivatives && Array.isArray(currentWord.derivatives) && currentWord.derivatives.length > 0 && (
-                    <div className="border-t border-gray-200 pt-2">
-                      <h4 className="text-sm font-semibold text-gray-600 mb-1">파생어 (Derivatives)</h4>
-                      <div className="overflow-x-auto">
-                        <div className="flex gap-1" style={{minWidth: 'max-content'}}>
-                          {currentWord.derivatives.slice(0, 5).map((derivative, idx) => (
-                            <span key={idx} className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded-full whitespace-nowrap">
-                              {typeof derivative === 'string' ? derivative : derivative?.derivative || 'Unknown'}
-                              {derivative?.type && typeof derivative !== 'string' && (
-                                <span className="ml-1 text-xs opacity-75">({derivative.type})</span>
-                              )}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* 예문 */}
-                  {currentWord.examples && currentWord.examples.length > 0 && (
-                    <div className="border-t border-gray-200 pt-2">
-                      <h4 className="text-sm font-semibold text-gray-600 mb-2">예문 (Examples)</h4>
-                      <div className="space-y-2">
-                        {currentWord.examples.slice(0, 2).map((example, idx) => (
-                          <div key={idx} className="text-sm text-gray-600 bg-gray-50 p-2 rounded">
-                            <p className="font-medium text-gray-800">{example.example}</p>
-                            <p className="text-gray-600 mt-1">{example.translation}</p>
+                  {/* 추가 정보 (접기/펼치기 가능) */}
+                  {showExtraInfo && (
+                    <div className="space-y-2">
+                      {/* 동의어 */}
+                      {currentWord.synonyms && Array.isArray(currentWord.synonyms) && currentWord.synonyms.length > 0 && (
+                        <div className="border-t border-gray-200 pt-2">
+                          <div className="overflow-x-auto">
+                            <div className="flex gap-1" style={{minWidth: 'max-content'}}>
+                              {currentWord.synonyms.slice(0, 5).map((synonym, idx) => (
+                                <span key={idx} className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-full whitespace-nowrap">
+                                  {typeof synonym === 'string' ? synonym : synonym?.synonym || 'Unknown'}
+                                </span>
+                              ))}
+                            </div>
                           </div>
-                        ))}
-                      </div>
+                        </div>
+                      )}
+
+                      {/* 반의어 */}
+                      {currentWord.antonyms && Array.isArray(currentWord.antonyms) && currentWord.antonyms.length > 0 && (
+                        <div className="border-t border-gray-200 pt-2">
+                          <div className="overflow-x-auto">
+                            <div className="flex gap-1" style={{minWidth: 'max-content'}}>
+                              {currentWord.antonyms.slice(0, 5).map((antonym, idx) => (
+                                <span key={idx} className="px-2 py-1 bg-red-100 text-red-700 text-xs rounded-full whitespace-nowrap">
+                                  {typeof antonym === 'string' ? antonym : antonym?.antonym || 'Unknown'}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 파생어 */}
+                      {currentWord.derivatives && Array.isArray(currentWord.derivatives) && currentWord.derivatives.length > 0 && (
+                        <div className="border-t border-gray-200 pt-2">
+                          <div className="overflow-x-auto">
+                            <div className="flex gap-1" style={{minWidth: 'max-content'}}>
+                              {currentWord.derivatives.slice(0, 5).map((derivative, idx) => (
+                                <span key={idx} className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded-full whitespace-nowrap">
+                                  {typeof derivative === 'string' ? derivative : derivative?.derivative || 'Unknown'}
+                                  {derivative?.type && typeof derivative !== 'string' && (
+                                    <span className="ml-1 text-xs opacity-75">({derivative.type})</span>
+                                  )}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
                     </div>
                   )}
                 </div>
@@ -691,7 +756,10 @@ const StudySession: React.FC<StudySessionProps> = () => {
             <div className="border-t border-gray-200 p-3">
               {!showAnswer ? (
                 <button
-                  onClick={() => setShowAnswer(true)}
+                  onClick={() => {
+                    console.log('🔄 정답 보기 버튼 클릭됨')
+                    setShowAnswer(true)
+                  }}
                   className="w-full py-2 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors"
                 >
                   정답 보기

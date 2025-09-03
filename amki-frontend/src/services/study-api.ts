@@ -53,7 +53,55 @@ export interface StudyStats {
   daily_target: number
 }
 
+export interface IntegratedStudyResponse {
+  words: StudyCard[]
+  is_extra_study: boolean
+  message: string
+  total_due: number
+  due_words: StudyCard[]
+  stats: {
+    due_words: number
+    mastered_words: number
+    retention_rate: number
+    total_words: number
+    weekly_stats: {
+      sessions: number
+      words_studied: number
+      correct_answers: number
+    }
+    familiarity_distribution: Record<string, number>
+  }
+  session_type: string
+  created_at: string
+}
+
 export class StudyAPI {
+  // Get integrated study session (new unified endpoint)
+  static async startIntegratedStudySession(params: {
+    limit?: number
+    decks?: string
+    new_cards?: number
+  }): Promise<IntegratedStudyResponse> {
+    try {
+      console.log('📚 StudyAPI.startIntegratedStudySession called with params:', params)
+      const queryParams: Record<string, string> = {}
+      
+      if (params.limit) queryParams.limit = params.limit.toString()
+      if (params.decks) queryParams.decks = params.decks
+      if (params.new_cards) queryParams.new_cards = params.new_cards.toString()
+      
+      console.log('📚 Calling integrated API endpoint: /api/study/start')
+      
+      const response = await apiClient.get<IntegratedStudyResponse>('/api/study/start', queryParams)
+      console.log('📦 Integrated study session response:', response)
+      
+      return response
+    } catch (error) {
+      console.error('❌ StudyAPI.startIntegratedStudySession error:', error)
+      throw error
+    }
+  }
+
   // Get cards due for study
   static async getDueCards(): Promise<StudyCard[]> {
     try {
@@ -81,11 +129,42 @@ export class StudyAPI {
       if (params.extra_percentage) queryParams.extra_percentage = params.extra_percentage.toString()
       if (params.extra_days) queryParams.extra_days = params.extra_days.toString()
       
-      const response = await apiClient.get<StudyCard[]>('/api/study/session', queryParams)
-      console.log('📦 Study session response:', response)
-      return Array.isArray(response) ? response : []
+      console.log('📚 Final query params:', queryParams)
+      console.log('📚 Calling API endpoint: /api/study/session')
+      console.log('📚 Document cookies:', document.cookie)
+      console.log('📚 API Client credentials setting: include (hardcoded)')
+      
+      const response = await apiClient.get('/api/study/session', queryParams)
+      console.log('📦 Study session API raw response:', response)
+      console.log('📦 Response type:', typeof response)
+      console.log('📦 Response is array:', Array.isArray(response))
+      console.log('📦 Response keys if object:', response && typeof response === 'object' ? Object.keys(response) : 'N/A')
+      
+      // OAS 스펙에 따르면 응답은 { words: [...], is_extra_study: boolean, message: string } 형태
+      let words = []
+      if (response && typeof response === 'object' && 'words' in response) {
+        words = response.words || []
+        console.log('📦 Extracted words from response.words:', words)
+        console.log('📦 Extra study mode:', response.is_extra_study)
+        console.log('📦 Message:', response.message)
+      } else if (Array.isArray(response)) {
+        words = response
+        console.log('📦 Using response as words array directly:', words)
+      }
+      
+      console.log('📦 Final words to return:', {
+        length: words.length,
+        firstWord: words[0],
+        firstWordKeys: words[0] ? Object.keys(words[0]) : []
+      })
+      
+      return words
     } catch (error) {
       console.error('❌ StudyAPI.getStudySession error:', error)
+      console.error('❌ Error details:', {
+        message: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : 'No stack trace',
+      })
       return []
     }
   }

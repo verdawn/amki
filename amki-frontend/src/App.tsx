@@ -139,24 +139,73 @@ function App() {
     const sessionCheckInterval = setInterval(async () => {
       try {
         const sessionStatus = await bffAuthService.getSessionStatus()
-        if (!sessionStatus.authenticated && user) {
-          // Session expired
-          console.log('Session expired, redirecting to login')
-          setUser(null)
-          // 자동으로 로그인 페이지로 리다이렉트
-          if (!isRedirecting) {
-            handleLogin()
+        
+        // 프리엠프티브 갱신: 토큰이 10분 내에 만료되면 미리 갱신
+        const now = Date.now() / 1000 // Unix timestamp
+        const willExpireSoon = sessionStatus.expires_at && (sessionStatus.expires_at - now) < 10 * 60 // 10분
+        
+        if (sessionStatus.authenticated && willExpireSoon) {
+          console.log('Token will expire soon, preemptively refreshing...')
+          try {
+            const refreshResult = await bffAuthService.refreshSession()
+            if (refreshResult.authenticated && refreshResult.user) {
+              console.log('Preemptive refresh successful')
+              setUser(refreshResult.user)
+            } else {
+              console.log('Preemptive refresh failed, but session still valid')
+            }
+          } catch (refreshError) {
+            console.error('Preemptive refresh error:', refreshError)
+            // 프리엠프티브 갱신 실패는 치명적이지 않음
+          }
+        } else if (!sessionStatus.authenticated && user) {
+          // 세션 만료 시 먼저 갱신 시도
+          console.log('Session expired, attempting refresh...')
+          try {
+            const refreshResult = await bffAuthService.refreshSession()
+
+            if (refreshResult.authenticated && refreshResult.user) {
+              // 갱신 성공
+              console.log('Session refreshed successfully')
+              setUser(refreshResult.user)
+            } else {
+              // 갱신 실패 시에만 로그인 페이지로
+              console.log('Session refresh failed, redirecting to login')
+              setUser(null)
+              if (!isRedirecting) {
+                handleLogin()
+              }
+            }
+          } catch (refreshError) {
+            console.error('Session refresh error:', refreshError)
+            console.log('Session refresh failed, redirecting to login')
+            setUser(null)
+            if (!isRedirecting) {
+              handleLogin()
+            }
           }
         }
       } catch (error) {
         console.error('Session check error:', error)
-        // 세션 체크 실패 시에도 로그인으로 리다이렉트
-        if (user && !isRedirecting) {
-          setUser(null)
-          handleLogin()
+        // 에러 시에도 갱신 시도
+        try {
+          console.log('Session check failed, attempting refresh...')
+          const refreshResult = await bffAuthService.refreshSession()
+          if (refreshResult.authenticated && refreshResult.user) {
+            console.log('Session recovered through refresh')
+            setUser(refreshResult.user)
+          } else {
+            throw new Error('Refresh failed')
+          }
+        } catch (refreshError) {
+          console.error('Session refresh error:', refreshError)
+          if (user && !isRedirecting) {
+            setUser(null)
+            handleLogin()
+          }
         }
       }
-    }, 30 * 1000) // 30초마다 체크
+    }, 5 * 60 * 1000) // 5분마다 체크 (30초에서 5분으로 연장)
 
     // Cleanup function - interval 정리
     return () => {
