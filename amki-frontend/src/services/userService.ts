@@ -1,3 +1,7 @@
+// ADMIN ONLY SERVICE - NOT USED IN USER FRONTEND
+// This service is for admin user management only
+
+/*
 import { apiClient } from './api'
 import type { User } from '../types'
 
@@ -44,3 +48,8 @@ class UserService {
 
 export const userService = new UserService()
 export default UserService
+*/
+
+// Placeholder exports to prevent import errors
+export const userService = null
+export default null

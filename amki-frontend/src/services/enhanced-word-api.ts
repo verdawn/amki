@@ -27,19 +27,29 @@ interface UpdateWordMetadataRequest {
   language_origin?: string;
 }
 
-const API_BASE_URL = 'http://192.168.0.202:8080'; // BFF endpoint
+import { bffAuthService } from './keycloakService';
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://192.168.0.202:8080'; // BFF endpoint
 
 export class EnhancedWordAPI {
   private static getAuthHeaders(): HeadersInit {
-    // BFF uses session cookies, no token needed
-    return {
+    // BFF uses session cookies and CSRF tokens
+    const headers: HeadersInit = {
       'Content-Type': 'application/json'
     };
+    
+    const csrfToken = bffAuthService.getCSRFToken();
+    if (csrfToken) {
+      headers['X-CSRF-Token'] = csrfToken;
+    }
+    
+    return headers;
   }
 
-  // Get enhanced word with all metadata
+  // Get enhanced word with all metadata  
   static async getEnhancedWord(wordId: number): Promise<EnhancedWord> {
-    const response = await fetch(`${API_BASE_URL}/api/words/${wordId}/enhanced`, {
+    const response = await fetch(`${API_BASE_URL}/api/words/${wordId}`, {
+      credentials: 'include',
       headers: this.getAuthHeaders()
     });
     
@@ -54,6 +64,7 @@ export class EnhancedWordAPI {
   static async addWordType(wordId: number, request: AddWordTypeRequest): Promise<void> {
     const response = await fetch(`${API_BASE_URL}/api/words/${wordId}/types`, {
       method: 'POST',
+      credentials: 'include',
       headers: this.getAuthHeaders(),
       body: JSON.stringify(request)
     });
@@ -68,6 +79,7 @@ export class EnhancedWordAPI {
   static async updateWordMetadata(wordId: number, request: UpdateWordMetadataRequest): Promise<void> {
     const response = await fetch(`${API_BASE_URL}/api/words/${wordId}/metadata`, {
       method: 'PUT',
+      credentials: 'include',
       headers: this.getAuthHeaders(),
       body: JSON.stringify(request)
     });

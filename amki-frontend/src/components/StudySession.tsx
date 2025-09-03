@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { apiClient } from '../services/api'
+import { StudyAPI } from '../services/study-api'
+import { deckService } from '../services/deckService'
 
 interface Deck {
   id: number
@@ -31,11 +32,9 @@ interface StudySettings {
   defaultLanguageMode: 'korean' | 'english'
 }
 
-interface StudySessionProps {
-  token: string
-}
+interface StudySessionProps {}
 
-const StudySession: React.FC<StudySessionProps> = ({ token }) => {
+const StudySession: React.FC<StudySessionProps> = () => {
   // 현재 설정 (상단 바에서 변경 가능)
   const [languageMode, setLanguageMode] = useState<'korean' | 'english'>('korean')
   const [newCardsLimit, setNewCardsLimit] = useState(20)
@@ -60,7 +59,7 @@ const StudySession: React.FC<StudySessionProps> = ({ token }) => {
   const [loading, setLoading] = useState(false)
   
   // 학습 진행 상태
-  const [studiedCount, setStudiedCount] = useState(0)
+  const [, setStudiedCount] = useState(0)
   const [noMoreCards, setNoMoreCards] = useState(false)
   const [studyStarted, setStudyStarted] = useState(false)
   
@@ -146,9 +145,9 @@ const StudySession: React.FC<StudySessionProps> = ({ token }) => {
    */
   const fetchAvailableDecks = useCallback(async () => {
     try {
-      console.log('덱 목록 조회 시작, token:', token ? 'present' : 'missing')
+      console.log('덱 목록 조회 시작')
       setLoading(true)
-      const response = await apiClient.get<Deck[]>('/api/decks', undefined, { token })
+      const response = await deckService.getUserDecks()
       console.log('덱 목록 조회 성공:', response?.length || 0, '개 덱')
       setAvailableDecks(response || [])
       // 첫 번째 로드 시 모든 덱을 기본 선택
@@ -162,7 +161,7 @@ const StudySession: React.FC<StudySessionProps> = ({ token }) => {
     } finally {
       setLoading(false)
     }
-  }, [token])
+  }, [])
 
   /**
    * 학습 세션 시작 (모든 덱 자동 선택)
@@ -180,69 +179,56 @@ const StudySession: React.FC<StudySessionProps> = ({ token }) => {
       // 선택된 덱 ID만 사용
       const activeDeckIds = selectedDeckIds.length > 0 ? selectedDeckIds : availableDecks.map(deck => deck.id)
       console.log('선택된 덱:', activeDeckIds)
-      
-      // API 호출로 학습 카드 조회
-      const params = {
-        decks: activeDeckIds.join(','),
+
+      const words = await StudyAPI.getStudySession({
+        deck_id: selectedDeckIds.length === 1 ? selectedDeckIds[0] : undefined,
+        mode: languageMode,
         limit: newCardsLimit + reviewCardsLimit,
         new_cards_limit: newCardsLimit,
         review_cards_limit: reviewCardsLimit,
-        mode: languageMode,
         extra_percentage: savedSettings.extraStudyPercentage,
         extra_days: savedSettings.extraStudyDays
-      }
-
-      console.log('API 요청 파라미터:', params)
-
-      const response = await apiClient.get<{
-        words: StudyWord[]
-        is_extra_study: boolean
-        message?: string
-      }>('/api/study/session', params, { token })
+      })
       
-      console.log('API 응답:', response)
-      console.log('첫 번째 단어 상세:', response.words?.[0])
+      console.log('API 응답:', words)
+      console.log('첫 번째 단어 상세:', words?.[0])
       
-      if (response.words && response.words.length > 0) {
-        setStudyWords(response.words)
+      if (words && words.length > 0) {
+        // Convert StudyCard to StudyWord format
+        const studyWords = words.map(card => ({
+          id: parseInt(card.id),
+          word: card.word,
+          korean_def: card.definition,
+          english_def: card.definition,
+          pronunciation: '',
+          etymology: '',
+          synonyms: [],
+          antonyms: [],
+          derivatives: [],
+          examples: [],
+          difficulty_level: 1,
+          user_progress: null
+        }))
+        
+        setStudyWords(studyWords)
         setCurrentIndex(0)
         setShowAnswer(false)
         setStudiedCount(0)
         setNoMoreCards(false)
         setStudyStarted(true)
         
-        // 초기 남은 카드 수 계산
-        let newCount = 0
-        let reviewCount = 0
-        let shortTermCount = 0
+        // 초기 남은 카드 수 계산 (간소화)
+        setRemainingNewCards(Math.min(newCardsLimit, words.length))
+        setRemainingReviewCards(Math.max(0, words.length - newCardsLimit))
+        setRemainingShortTermCards(0)
         
-        const now = new Date()
-        const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000)
-        
-        response.words.forEach((word) => {
-          if (!word.user_progress || word.user_progress.review_count === 0) {
-            newCount++
-          } else if (word.user_progress.next_review && 
-                     new Date(word.user_progress.next_review) >= oneDayAgo && 
-                     new Date(word.user_progress.next_review) <= now) {
-            shortTermCount++
-          } else {
-            reviewCount++
-          }
-        })
-        
-        setRemainingNewCards(newCount)
-        setRemainingReviewCards(reviewCount)
-        setRemainingShortTermCards(shortTermCount)
-        
-        console.log('학습 세션 시작 성공:', response.words.length, '개 단어')
-        console.log('단어들의 동의어/반의어 정보:')
-        response.words.forEach((word, idx) => {
+        console.log('학습 세션 시작 성공:', words.length, '개 단어')
+        console.log('단어들 정보:')
+        words.forEach((word, idx) => {
           console.log(`단어 ${idx + 1} (${word.word}):`, {
-            synonyms: word.synonyms,
-            antonyms: word.antonyms,
-            derivatives: word.derivatives,
-            etymology: word.etymology
+            id: word.id,
+            definition: word.definition,
+            created_at: word.created_at
           })
         })
       } else {
@@ -260,22 +246,27 @@ const StudySession: React.FC<StudySessionProps> = ({ token }) => {
     } finally {
       setLoading(false)
     }
-  }, [availableDecks, selectedDeckIds, newCardsLimit, reviewCardsLimit, languageMode, savedSettings, token])
+  }, [availableDecks, selectedDeckIds, newCardsLimit, reviewCardsLimit, languageMode, savedSettings])
 
   /**
    * 답안 제출 및 다음 카드로 이동
    */
-  const handleAnswer = async (difficulty: 'unknown' | 'hard' | 'normal' | 'easy', customInterval?: number) => {
+  const handleAnswer = async (difficulty: 'unknown' | 'hard' | 'normal' | 'easy') => {
     const currentWord = studyWords[currentIndex]
     
     try {
       // 답안 결과를 백엔드에 전송
-      const response = await apiClient.post('/api/study/answer', {
+      const difficultyMap = { 'unknown': 1, 'hard': 2, 'normal': 3, 'easy': 4 }
+      const confidenceLevel = difficultyMap[difficulty] || 1
+      const isCorrect = difficulty !== 'unknown' // Only 'unknown' is considered incorrect
+      
+      const response = await StudyAPI.submitAnswer({
         word_id: currentWord.id,
-        difficulty: difficulty,
+        is_correct: isCorrect,
         study_mode: languageMode,
-        schedule_interval: customInterval || 0
-      }, { token })
+        confidence: confidenceLevel,
+        response_time: 0 // Could be tracked if needed
+      })
       
       console.log('답안 제출 응답:', response)
       
@@ -315,27 +306,17 @@ const StudySession: React.FC<StudySessionProps> = ({ token }) => {
 
   // 컴포넌트 마운트 시 초기 설정 로드
   useEffect(() => {
-    console.log('StudySession 컴포넌트 마운트됨, token:', token ? 'present' : 'missing')
+    console.log('StudySession 컴포넌트 마운트됨')
     loadSavedSettings()
-    if (token) {
-      fetchAvailableDecks()
-    }
+    fetchAvailableDecks()
   }, [])
 
-  // token이 변경될 때 덱 다시 로드
-  useEffect(() => {
-    if (token && availableDecks.length === 0) {
-      console.log('token 변경 감지, 덱 다시 로드')
-      fetchAvailableDecks()
-    }
-  }, [token])
 
   // 덱 로드 완료 후 학습 시작
   useEffect(() => {
     console.log('덱 로드 상태 체크:', {
       availableDecksCount: availableDecks.length,
-      studyStarted,
-      token: token ? 'present' : 'missing'
+      studyStarted
     })
     if (availableDecks.length > 0 && !studyStarted) {
       console.log('학습 시작 조건 만족, startStudySession 호출')

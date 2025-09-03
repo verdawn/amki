@@ -1,3 +1,8 @@
+// ADMIN ONLY SERVICE - NOT USED IN USER FRONTEND
+// This service is for admin authentication only
+// User frontend uses BFF session-based authentication via keycloakService.ts
+
+/*
 import { apiClient } from './api'
 import type { AuthResponse, User, Admin } from '../types'
 
@@ -66,3 +71,8 @@ class AuthService {
 
 export const authService = new AuthService()
 export default AuthService
+*/
+
+// Placeholder exports to prevent import errors
+export const authService = null
+export default null

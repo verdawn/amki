@@ -1,4 +1,6 @@
 // Base API configuration and utilities
+import { bffAuthService } from './keycloakService'
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || ''
 
 export interface RequestOptions extends RequestInit {
@@ -24,9 +26,17 @@ class ApiClient {
     }
   }
 
-  // BFF uses session cookies, no need for Authorization headers
+  // BFF uses session cookies and CSRF tokens
   private getAuthHeaders(token?: string): HeadersInit {
-    return {} // BFF handles authentication via session cookies
+    const headers: HeadersInit = {}
+    
+    // Add CSRF token for BFF protection
+    const csrfToken = bffAuthService.getCSRFToken()
+    if (csrfToken) {
+      headers['X-CSRF-Token'] = csrfToken
+    }
+    
+    return headers
   }
 
   private buildURL(endpoint: string, params?: Record<string, any>): string {

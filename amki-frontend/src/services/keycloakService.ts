@@ -18,6 +18,33 @@ export interface SessionStatus {
 // BFF-based Authentication Service (Secure, no crypto.subtle issues)
 class BFFAuthService {
   private baseUrl = BFF_BASE_URL
+  private csrfToken: string | null = null
+
+  // CSRF Token 관리
+  private extractAndStoreCsrfToken(response: Response): void {
+    const csrfToken = response.headers.get('X-CSRF-Token')
+    if (csrfToken) {
+      this.csrfToken = csrfToken
+      console.log('CSRF token updated:', csrfToken.substring(0, 10) + '...')
+    }
+  }
+
+  private getCSRFHeaders(): HeadersInit {
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+    }
+    
+    if (this.csrfToken) {
+      headers['X-CSRF-Token'] = this.csrfToken
+    }
+    
+    return headers
+  }
+
+  // 외부에서 CSRF 토큰이 필요할 때 사용
+  public getCSRFToken(): string | null {
+    return this.csrfToken
+  }
 
   // Start login process via BFF
   async startLogin(): Promise<{ redirect_url: string }> {
@@ -48,6 +75,9 @@ class BFFAuthService {
         throw new Error(`Session status check failed: ${response.status}`)
       }
 
+      // CSRF 토큰 추출 및 저장
+      this.extractAndStoreCsrfToken(response)
+
       const data = await response.json()
       return data
     } catch (error) {
@@ -64,9 +94,7 @@ class BFFAuthService {
       const response = await fetch(`${this.baseUrl}/api/session/logout`, {
         method: 'POST',
         credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: this.getCSRFHeaders(),
       })
 
       if (response.ok) {
@@ -97,6 +125,7 @@ class BFFAuthService {
       const response = await fetch(`${this.baseUrl}/api/session/refresh`, {
         method: 'POST',
         credentials: 'include',
+        headers: this.getCSRFHeaders(),
       })
 
       if (!response.ok) {

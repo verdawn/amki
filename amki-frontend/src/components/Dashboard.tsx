@@ -68,7 +68,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, token, onLogout, onUserUpda
         {activeTab === 'words' && <WordManager token={token} />}
         {activeTab === 'decks' && <DeckManager token={token} />}
         {activeTab === 'study' && (
-          <StudySession token={token} />
+          <StudySession />
         )}
         {activeTab === 'diagnosis' && (
           <>

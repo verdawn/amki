@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { publicDeckAPI, type PublicDeck } from '../services/public-deck-api'
+import { bffAuthService } from '../services/keycloakService'
 
 interface Deck {
   id: number
@@ -52,24 +53,27 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
   console.log('DeckManager render - decks.length:', decks.length, 'publicDecks.length:', publicDecks.length)
 
   useEffect(() => {
-    console.log('useEffect running, token available:', !!token, 'token length:', token?.length)
-    if (token) {
-      fetchDecks()
-      fetchWords()
-      fetchPublicDecks() // Pre-fetch public decks when component loads
-    } else {
-      console.log('Token not available yet, skipping API calls')
-    }
-  }, [token])
+    console.log('useEffect running - BFF session based')
+    fetchDecks()
+    fetchWords()
+    fetchPublicDecks() // Pre-fetch public decks when component loads
+  }, [])
 
   const testConnectivity = async () => {
     try {
-      console.log('Testing connectivity to backend health endpoint...')
-      const response = await fetch('/health')
+      console.log('Testing connectivity to BFF health endpoint...')
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/health`, {
+        credentials: 'include'
+      })
       console.log('Health check response status:', response.status)
       if (response.ok) {
-        const data = await response.json()
-        console.log('Health check data:', data)
+        // Try to parse as JSON, but don't fail if it's not JSON
+        try {
+          const data = await response.json()
+          console.log('Health check data:', data)
+        } catch (jsonError) {
+          console.log('Health check response is not JSON, but status is OK')
+        }
         return true
       }
     } catch (error) {
@@ -80,31 +84,23 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
   }
 
   const fetchDecks = async () => {
-    console.log('fetchDecks called, token:', token ? token.substring(0, 20) + '...' : 'missing')
-    console.log('Attempting to fetch from:', '/api/decks')
-    
-    if (!token) {
-      console.error('No token available for API request')
-      setError('Authentication token missing')
-      return
-    }
+    console.log('fetchDecks called - fetching personal decks via BFF')
+    console.log('Attempting to fetch from:', `${import.meta.env.VITE_API_URL}/api/decks`)
 
     // Test connectivity first
     const canConnect = await testConnectivity()
     if (!canConnect) {
-      console.error('Cannot connect to backend server')
-      setError('Cannot connect to backend server')
+      console.error('Cannot connect to BFF server')
+      setError('Cannot connect to BFF server')
       return
     }
 
     console.log('Starting fetch request...')
     
     try {
-      console.log('Creating fetch request with headers:', { 'Authorization': `Bearer ${token.substring(0, 10)}...` })
-      
-      const response = await fetch('/api/decks', {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/decks`, {
+        credentials: 'include',
         headers: {
-          'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         }
       })
@@ -117,12 +113,21 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
       if (response.ok) {
         const data = await response.json()
         console.log('Fetched decks data:', data)
-        console.log('Setting decks to:', data.length, 'items')
-        console.log('📊 덱별 상세 정보:')
-        data.forEach((deck: any, index: number) => {
-          console.log(`  덱 ${index + 1}: ${deck.name} - ${deck.word_count}개 단어 (ID: ${deck.id})`)
-        })
-        setDecks(data)
+        
+        // OpenAPI 스펙에 따라 response 구조 처리 { decks: [...], total: number }
+        const decksData = data.decks || data
+        console.log('Setting decks to:', decksData?.length || 0, 'items')
+        console.log('📊 개인 덱별 상세 정보:')
+        
+        if (Array.isArray(decksData)) {
+          decksData.forEach((deck: any, index: number) => {
+            console.log(`  덱 ${index + 1}: ${deck.name} - ${deck.word_count || 0}개 단어 (ID: ${deck.id})`)
+          })
+          setDecks(decksData)
+        } else {
+          console.error('Invalid decks data format:', data)
+          setDecks([])
+        }
       } else {
         const errorText = await response.text()
         console.log('API error response:', errorText)
@@ -144,12 +149,19 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
     setError('')
 
     try {
-      const response = await fetch('/api/decks', {
+      const csrfToken = bffAuthService.getCSRFToken()
+      const headers: HeadersInit = {
+        'Content-Type': 'application/json'
+      }
+      
+      if (csrfToken) {
+        headers['X-CSRF-Token'] = csrfToken
+      }
+
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/decks`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
+        credentials: 'include',
+        headers,
         body: JSON.stringify(newDeck)
       })
 
@@ -184,74 +196,27 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
     }
   }
 
-  const fetchDeckDetails = async (deckId: number) => {
-    try {
-      const response = await fetch(`http://192.168.0.202:8080/admin/api/decks`, {
-        credentials: 'include'
-      })
+  // Note: User API doesn't support deck details or adding words to decks
+  // These features are admin-only
 
-      if (response.ok) {
-        const data = await response.json()
-        setSelectedDeck(data)
-      } else {
-        setError('Failed to fetch deck details')
-      }
-    } catch (error) {
-      setError('Network error')
-    }
-  }
-
-  const addWordToDeck = async (deckId: number, wordId: number) => {
-    try {
-      const response = await fetch(`http://192.168.0.202:8080/admin/api/decks`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ deck_id: deckId, word_id: wordId })
-      })
-
-      if (response.ok) {
-        fetchDeckDetails(deckId)
-        setShowWordSelector(false)
-      } else {
-        const data = await response.json()
-        setError(data.error || 'Failed to add word to deck')
-      }
-    } catch (error) {
-      setError('Network error')
-    }
-  }
-
-  const removeWordFromDeck = async (deckId: number, wordId: number) => {
-    try {
-      const response = await fetch(`http://192.168.0.202:8080/admin/api/decks`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ deck_id: deckId, word_id: wordId })
-      })
-
-      if (response.ok) {
-        fetchDeckDetails(deckId)
-      } else {
-        setError('Failed to remove word from deck')
-      }
-    } catch (error) {
-      setError('Network error')
-    }
-  }
 
   const deleteDeck = async (deckId: number) => {
-    if (!confirm('Are you sure you want to delete this deck?')) return
+    if (!confirm('정말로 이 개인 덱을 삭제하시겠습니까?')) return
 
     try {
-      const response = await fetch(`http://192.168.0.202:8080/admin/api/decks/${deckId}`, {
+      const csrfToken = bffAuthService.getCSRFToken()
+      const headers: HeadersInit = {
+        'Content-Type': 'application/json'
+      }
+      
+      if (csrfToken) {
+        headers['X-CSRF-Token'] = csrfToken
+      }
+
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/decks/${deckId}`, {
         method: 'DELETE',
-        credentials: 'include'
+        credentials: 'include',
+        headers
       })
 
       if (response.ok) {
@@ -259,8 +224,9 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
         if (selectedDeck && selectedDeck.id === deckId) {
           setSelectedDeck(null)
         }
+        console.log(`개인 덱 ${deckId}을(를) 삭제했습니다.`)
       } else {
-        setError('Failed to delete deck')
+        setError(`덱 삭제 실패: ${response.status}`)
       }
     } catch (error) {
       setError('Network error')
@@ -272,8 +238,30 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
     try {
       setPublicDecksLoading(true)
       setPublicDecksError('')
-      const response = await publicDeckAPI.getPublicDecks(token, 1, 20, searchQuery)
-      setPublicDecks(response.decks)
+      
+      const params = new URLSearchParams({
+        page: '1',
+        limit: '20'
+      })
+      
+      if (searchQuery) {
+        params.append('search', searchQuery)
+      }
+      
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/public-decks?${params.toString()}`, {
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        const decksData = data.decks || data
+        setPublicDecks(Array.isArray(decksData) ? decksData : [])
+      } else {
+        setPublicDecksError(`공개 덱 조회 실패: ${response.status}`)
+      }
     } catch (error) {
       setPublicDecksError('공개 덱을 가져올 수 없습니다.')
     } finally {
@@ -286,14 +274,30 @@ const DeckManager: React.FC<DeckManagerProps> = ({ token }) => {
       setAddingDeckId(deckId)
       setError('')
       
-      await publicDeckAPI.addPublicDeck(token, deckId)
+      const csrfToken = bffAuthService.getCSRFToken()
+      const headers: HeadersInit = {
+        'Content-Type': 'application/json'
+      }
       
-      // Refresh my decks to show the added deck
-      fetchDecks()
+      if (csrfToken) {
+        headers['X-CSRF-Token'] = csrfToken
+      }
+
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/public-decks/${deckId}/copy`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({}) // 빈 body로 기본 이름/설명 사용
+      })
       
-      // Show success message
-      setError('')
-      // Could add a success toast here
+      if (response.ok) {
+        // Refresh my decks to show the added deck
+        fetchDecks()
+        setError('')
+        console.log(`공개 덱 ${deckId}을(를) 개인 덱으로 복사했습니다.`)
+      } else {
+        setError(`덱 복사 실패: ${response.status}`)
+      }
     } catch (error) {
       setError(error instanceof Error ? error.message : '덱 추가에 실패했습니다.')
     } finally {

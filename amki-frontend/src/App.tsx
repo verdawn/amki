@@ -6,10 +6,14 @@ function App() {
   const [user, setUser] = useState<AMKIUser | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [isRedirecting, setIsRedirecting] = useState(false)
 
   const handleLogin = async () => {
+    if (isRedirecting) return // 이미 리다이렉트 중이면 무시
+    
     try {
       setError(null)
+      setIsRedirecting(true)
       console.log('Starting login process...')
       
       // Get login URL from BFF
@@ -23,6 +27,7 @@ function App() {
     } catch (loginError) {
       console.error('Login error:', loginError)
       setError('로그인 시작 중 오류가 발생했습니다.')
+      setIsRedirecting(false)
     }
   }
 
@@ -62,12 +67,21 @@ function App() {
   }
 
   useEffect(() => {
+    // AbortController로 안전한 cleanup 제공
+    const abortController = new AbortController()
+    let timeoutId: number | undefined
+    
     const initAuth = async () => {
       try {
+        // 이미 중단된 경우 작업하지 않음
+        if (abortController.signal.aborted) return
+        
         console.log('Checking session status...')
         
         // Check current session status with BFF
         const sessionStatus: SessionStatus = await bffAuthService.getSessionStatus()
+        
+        if (abortController.signal.aborted) return // 중단되었으면 상태 업데이트 안함
         
         if (sessionStatus.authenticated && sessionStatus.user) {
           setUser(sessionStatus.user)
@@ -76,29 +90,52 @@ function App() {
           console.log('User not authenticated, redirecting to login')
           // loading 상태를 유지하여 스피너 계속 보여주기
           // 인증되지 않은 경우 자동으로 로그인 페이지로 리다이렉트
-          setTimeout(() => {
-            handleLogin()
-          }, 100) // 약간의 지연 후 리다이렉트
+          if (!isRedirecting && !abortController.signal.aborted) {
+            timeoutId = setTimeout(() => {
+              if (!abortController.signal.aborted) {
+                handleLogin()
+              }
+            }, 100) // 약간의 지연 후 리다이렉트
+          }
           return
         }
         
       } catch (initError) {
+        if (abortController.signal.aborted) return // 중단되었으면 에러 처리 안함
+        
         console.error('Auth initialization error:', initError)
         setError('인증 초기화 중 오류가 발생했습니다.')
         // 에러 발생 시에도 로그인으로 리다이렉트
-        setTimeout(() => {
-          handleLogin()
-        }, 2000) // 에러 메시지를 보여준 후 리다이렉트
+        if (!isRedirecting && !abortController.signal.aborted) {
+          timeoutId = setTimeout(() => {
+            if (!abortController.signal.aborted) {
+              handleLogin()
+            }
+          }, 2000) // 에러 메시지를 보여준 후 리다이렉트
+        }
       } finally {
-        setLoading(false)
+        if (!abortController.signal.aborted) {
+          setLoading(false)
+        }
       }
     }
 
     initAuth()
+
+    // Cleanup function - StrictMode 재마운트에 안전
+    return () => {
+      abortController.abort()
+      if (timeoutId) {
+        clearTimeout(timeoutId)
+      }
+    }
   }, []) // 빈 의존성 배열로 초기화만 한 번 실행
 
-  // 별도 useEffect로 주기적 세션 체크
+  // 별도 useEffect로 주기적 세션 체크 (안전한 cleanup 포함)
   useEffect(() => {
+    // 사용자가 로그인되지 않았으면 세션 체크 불필요
+    if (!user) return
+    
     const sessionCheckInterval = setInterval(async () => {
       try {
         const sessionStatus = await bffAuthService.getSessionStatus()
@@ -107,22 +144,25 @@ function App() {
           console.log('Session expired, redirecting to login')
           setUser(null)
           // 자동으로 로그인 페이지로 리다이렉트
-          handleLogin()
+          if (!isRedirecting) {
+            handleLogin()
+          }
         }
       } catch (error) {
         console.error('Session check error:', error)
         // 세션 체크 실패 시에도 로그인으로 리다이렉트
-        if (user) {
+        if (user && !isRedirecting) {
           setUser(null)
           handleLogin()
         }
       }
-    }, 30 * 1000) // 30초마다 체크 (더 자주 체크)
+    }, 30 * 1000) // 30초마다 체크
 
+    // Cleanup function - interval 정리
     return () => {
       clearInterval(sessionCheckInterval)
     }
-  }, [user]) // user 상태에만 의존
+  }, [user, isRedirecting]) // user와 isRedirecting 상태에 의존
 
   if (loading) {
     return (
