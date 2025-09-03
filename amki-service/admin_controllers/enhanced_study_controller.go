@@ -72,10 +72,14 @@ func (sc *EnhancedStudyController) SubmitStudyResult(c *gin.Context) {
 		return
 	}
 
+	// Get org_id from context
+	orgID, _ := c.Get("org_id")
+	
 	// Convert to service request
 	studyRequest := services.StudySessionRequest{
-		UserID:       userID.(uint),
-		WordID:       request.WordID,
+		KeycloakUserID: userID.(string),
+		OrgID:          orgID.(string),
+		WordID:         request.WordID,
 		IsCorrect:    request.IsCorrect,
 		Confidence:   request.Confidence,
 		StudyMode:    request.StudyMode,

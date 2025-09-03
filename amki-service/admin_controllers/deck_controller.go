@@ -29,13 +29,15 @@ func CreateDeck(c *gin.Context) {
 		return
 	}
 
-	userID, _ := c.Get("user_id")
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
 
 	deck := models.Deck{
-		UserID:      userID.(uint),
-		Name:        req.Name,
-		Description: req.Description,
-		IsPublic:    req.IsPublic,
+		KeycloakUserID: keycloakUserID.(string),
+		OrgID:          orgID.(string),
+		Name:           req.Name,
+		Description:    req.Description,
+		IsPublic:       req.IsPublic,
 	}
 
 	if err := database.DB.Create(&deck).Error; err != nil {
@@ -83,7 +85,8 @@ func GetDecks(c *gin.Context) {
 			"name":        deck.Name,
 			"description": deck.Description,
 			"is_public":   deck.IsPublic,
-			"user_id":     deck.UserID,
+			"keycloak_user_id": deck.KeycloakUserID,
+			"org_id":           deck.OrgID,
 			"created_at":  deck.CreatedAt,
 			"updated_at":  deck.UpdatedAt,
 			"word_count":  wordCount,
@@ -103,13 +106,14 @@ func GetDecks(c *gin.Context) {
 			"name":        userDeck.Deck.Name,
 			"description": userDeck.Deck.Description,
 			"is_public":   userDeck.Deck.IsPublic,
-			"user_id":     userDeck.Deck.UserID,
+			"keycloak_user_id": userDeck.Deck.KeycloakUserID,
+			"org_id":           userDeck.Deck.OrgID,
 			"created_at":  userDeck.Deck.CreatedAt,
 			"updated_at":  userDeck.Deck.UpdatedAt,
 			"added_at":    userDeck.AddedAt,
 			"word_count":  wordCount,
 			"is_own":      false,
-			"original_creator": userDeck.Deck.User.Username,
+			"original_creator": "",
 		})
 	}
 
@@ -168,7 +172,8 @@ func GetDeck(c *gin.Context) {
 		"name":        deck.Name,
 		"description": deck.Description,
 		"is_public":   deck.IsPublic,
-		"user_id":     deck.UserID,
+		"keycloak_user_id": deck.KeycloakUserID,
+		"org_id":           deck.OrgID,
 		"created_at":  deck.CreatedAt,
 		"updated_at":  deck.UpdatedAt,
 		"deck_words":  deck.DeckWords,
@@ -176,8 +181,9 @@ func GetDeck(c *gin.Context) {
 		"is_added":    isAdded,
 	}
 
-	if isAdded && deck.User.Username != "" {
-		response["original_creator"] = deck.User.Username
+	// TODO: Get original creator username from Keycloak if needed
+	if isAdded {
+		response["original_creator"] = ""
 	}
 
 	c.JSON(http.StatusOK, response)
@@ -337,7 +343,7 @@ func GetPublicDecks(c *gin.Context) {
 			"is_public":   deck.IsPublic,
 			"created_at":  deck.CreatedAt,
 			"updated_at":  deck.UpdatedAt,
-			"creator":     deck.User.Username,
+			"creator":     "", // TODO: Get creator from Keycloak
 			"word_count":  wordCount,
 			"usage_count": usageCount,
 			"deck_words":  deck.DeckWords,
@@ -384,10 +390,14 @@ func AddPublicDeckToUser(c *gin.Context) {
 	}
 
 	// Add deck to user's collection
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
+	
 	userDeck := models.UserDeck{
-		UserID:  userID.(uint),
-		DeckID:  uint(deckID),
-		AddedAt: time.Now(),
+		KeycloakUserID: keycloakUserID.(string),
+		OrgID:          orgID.(string),
+		DeckID:         uint(deckID),
+		AddedAt:        time.Now(),
 	}
 
 	if err := database.DB.Create(&userDeck).Error; err != nil {
@@ -403,12 +413,13 @@ func AddPublicDeckToUser(c *gin.Context) {
 		// Add each word to user's word collection if not already exists
 		for _, deckWord := range deckWords {
 			var existingUserWord models.UserWord
-			if err := database.DB.Where("user_id = ? AND word_id = ?", userID, deckWord.WordID).First(&existingUserWord).Error; err != nil {
+			if err := database.DB.Where("keycloak_user_id = ? AND org_id = ? AND word_id = ?", keycloakUserID, orgID, deckWord.WordID).First(&existingUserWord).Error; err != nil {
 				// Word doesn't exist for this user, add it
 				now := time.Now()
 				userWord := models.UserWord{
-					UserID:      userID.(uint),
-					WordID:      deckWord.WordID,
+					KeycloakUserID: keycloakUserID.(string),
+					OrgID:          orgID.(string),
+					WordID:         deckWord.WordID,
 					Familiarity: 0,
 					NextReview:  &now,
 					ReviewCount: 0,
@@ -433,7 +444,7 @@ func AddPublicDeckToUser(c *gin.Context) {
 			"name":             publicDeck.Name,
 			"description":      publicDeck.Description,
 			"word_count":       wordCount,
-			"original_creator": publicDeck.User.Username,
+			"original_creator": "", // TODO: Get creator from Keycloak
 			"added_at":         userDeck.AddedAt,
 		},
 	})

@@ -34,9 +34,10 @@ func GetDueWords(c *gin.Context) {
 	var progressList []services.UserWordProgress
 	for _, userWord := range userWords {
 		progressList = append(progressList, services.UserWordProgress{
-			ID:           userWord.ID,
-			UserID:       userWord.UserID,
-			WordID:       userWord.WordID,
+			ID:             userWord.ID,
+			KeycloakUserID: userWord.KeycloakUserID,
+			OrgID:          userWord.OrgID,
+			WordID:         userWord.WordID,
 			Familiarity:  userWord.Familiarity,
 			LastReviewed: userWord.LastReviewed,
 			NextReview:   userWord.NextReview,
@@ -93,9 +94,10 @@ func GetStudyStats(c *gin.Context) {
 	var progressList []services.UserWordProgress
 	for _, userWord := range userWords {
 		progressList = append(progressList, services.UserWordProgress{
-			ID:           userWord.ID,
-			UserID:       userWord.UserID,
-			WordID:       userWord.WordID,
+			ID:             userWord.ID,
+			KeycloakUserID: userWord.KeycloakUserID,
+			OrgID:          userWord.OrgID,
+			WordID:         userWord.WordID,
 			Familiarity:  userWord.Familiarity,
 			LastReviewed: userWord.LastReviewed,
 			NextReview:   userWord.NextReview,
@@ -228,4 +230,89 @@ func CompleteStudySession(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, session)
+}
+
+// SubmitAnswer processes a single study answer and updates word progress using spaced repetition
+func SubmitAnswer(c *gin.Context) {
+	userIDInterface, _ := c.Get("user_id")
+	userID, ok := userIDInterface.(string)
+	if !ok || userID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "User ID not found"})
+		return
+	}
+	
+	orgID, _ := c.Get("org_id")
+	
+	var req struct {
+		WordID       int    `json:"word_id" binding:"required"`
+		IsCorrect    bool   `json:"is_correct"`
+		StudyMode    string `json:"study_mode" binding:"required"`
+		Confidence   int    `json:"confidence" binding:"min=1,max=5"`
+		ResponseTime int    `json:"response_time"` // milliseconds
+	}
+	
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request", "details": err.Error()})
+		return
+	}
+
+	// Find user's word
+	var userWord models.UserWord
+	if err := database.DB.Where("keycloak_user_id = ? AND org_id = ? AND word_id = ?", userID, orgID, req.WordID).
+		First(&userWord).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Word not found for this user"})
+		return
+	}
+
+	// Update spaced repetition data
+	spacedRepetition := services.NewSpacedRepetitionService()
+	
+	// Update review count
+	userWord.ReviewCount++
+	
+	// Calculate new schedule based on answer (modifies userWord directly)
+	spacedRepetition.CalculateNextReview(&userWord, req.IsCorrect)
+	
+	// Set last reviewed time
+	now := time.Now()
+	userWord.LastReviewed = &now
+	
+	if req.IsCorrect {
+		userWord.CorrectCount++
+		// Increase familiarity (max 10)
+		if userWord.Familiarity < 10 {
+			userWord.Familiarity++
+		}
+	} else {
+		// Decrease familiarity (min 0)
+		if userWord.Familiarity > 0 {
+			userWord.Familiarity--
+		}
+	}
+	
+	// Update confidence score based on response
+	if req.Confidence > 0 {
+		userWord.ConfidenceScore = float64(req.Confidence)
+	}
+
+	if err := database.DB.Save(&userWord).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update word progress"})
+		return
+	}
+
+	// Return updated progress
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Answer submitted successfully",
+		"word_progress": gin.H{
+			"word_id":        req.WordID,
+			"familiarity":    userWord.Familiarity,
+			"next_review":    userWord.NextReview,
+			"interval_days":  userWord.IntervalDays,
+			"ease_factor":    userWord.EaseFactor,
+			"review_count":   userWord.ReviewCount,
+			"correct_count":  userWord.CorrectCount,
+			"confidence":     userWord.ConfidenceScore,
+		},
+		"next_review_in_hours": int(time.Until(*userWord.NextReview).Hours()),
+	})
 }

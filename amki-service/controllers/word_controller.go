@@ -143,10 +143,14 @@ func CreateWord(c *gin.Context) {
 		return
 	}
 
+	// Get org_id from context
+	orgID, _ := c.Get("org_id")
+	
 	// Create user progress entry
 	userWord := models.UserWord{
-		UserID: userID.(uint),
-		WordID: word.ID,
+		KeycloakUserID: userID.(string),
+		OrgID:          orgID.(string),
+		WordID:         word.ID,
 	}
 
 	database.DB.Create(&userWord)
@@ -650,12 +654,16 @@ func PreviewNextSchedule(c *gin.Context) {
 		return
 	}
 
+	// Get org_id from context
+	orgID, _ := c.Get("org_id")
+	
 	var userWord models.UserWord
-	if err := database.DB.Where("keycloak_user_id = ? AND word_id = ?", userID, wordID).First(&userWord).Error; err != nil {
+	if err := database.DB.Where("keycloak_user_id = ? AND org_id = ? AND word_id = ?", userID, orgID, wordID).First(&userWord).Error; err != nil {
 		// If no progress exists, create a new UserWord with default values for preview
 		userWord = models.UserWord{
-			UserID:      userID.(uint),
-			WordID:      uint(wordID),
+			KeycloakUserID: userID.(string),
+			OrgID:          orgID.(string),
+			WordID:         uint(wordID),
 			Familiarity: 0,
 			ReviewCount: 0,
 			CorrectCount: 0,
@@ -744,9 +752,30 @@ func GetStudySession(c *gin.Context) {
 		}
 	}
 
+	// If no specific decks provided, get all user's decks
 	if len(deckIDs) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "At least one deck must be selected"})
-		return
+		var userDecks []models.Deck
+		orgID, _ := c.Get("org_id")
+		if err := database.DB.Where("keycloak_user_id = ? AND org_id = ?", userID, orgID).Find(&userDecks).Error; err == nil {
+			for _, deck := range userDecks {
+				deckIDs = append(deckIDs, deck.ID)
+			}
+		}
+		
+		// If user still has no decks, return appropriate message
+		if len(deckIDs) == 0 {
+			c.JSON(http.StatusOK, gin.H{
+				"cards": []interface{}{},
+				"session_stats": gin.H{
+					"total_cards": 0,
+					"new_cards": 0,
+					"review_cards": 0,
+					"due_cards": 0,
+				},
+				"message": "No decks found. Please create or add a deck to start studying.",
+			})
+			return
+		}
 	}
 
 	now := time.Now()
@@ -980,137 +1009,6 @@ func GetStudySession(c *gin.Context) {
 	})
 }
 
-// SubmitAnswer processes the answer for a study word
-func SubmitAnswer(c *gin.Context) {
-	userID, exists := c.Get("user_id")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
-		return
-	}
-
-	var req AnswerRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	// Get or create user word progress
-	var userWord models.UserWord
-	err := database.DB.Where("keycloak_user_id = ? AND word_id = ?", userID, req.WordID).First(&userWord).Error
-	
-	isNewWord := false
-	if err == gorm.ErrRecordNotFound {
-		// Create new progress record
-		isNewWord = true
-		userWord = models.UserWord{
-			UserID:       userID.(uint),
-			WordID:       req.WordID,
-			Familiarity:  0,
-			ReviewCount:  0,
-			CorrectCount: 0,
-		}
-	} else if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch user progress"})
-		return
-	}
-
-	// Update progress based on difficulty
-	userWord.ReviewCount++
-	
-	// Calculate next review time based on difficulty and custom schedule
-	var nextReview time.Time
-	var intervalDays float64
-	
-	if req.ScheduleInterval > 0 {
-		// Use custom schedule interval
-		nextReview = time.Now().Add(time.Duration(req.ScheduleInterval) * time.Minute)
-		intervalDays = float64(req.ScheduleInterval) / (24 * 60) // Convert minutes to days
-	} else {
-		// Use difficulty-based default intervals
-		if isNewWord {
-			// New word scheduling - faster intervals for initial learning
-			switch req.Difficulty {
-			case "hard":
-				// Show again in 1 minute for new hard words
-				nextReview = time.Now().Add(1 * time.Minute)
-				intervalDays = 1.0 / (24 * 60) // ~0.0007 days
-				userWord.CorrectCount++
-			case "normal":
-				// Show again in 10 minutes for new normal words
-				nextReview = time.Now().Add(10 * time.Minute)
-				intervalDays = 10.0 / (24 * 60) // ~0.007 days
-				userWord.CorrectCount++
-			case "easy":
-				// Show again in 1 day for new easy words
-				nextReview = time.Now().Add(24 * time.Hour)
-				intervalDays = 1.0
-				userWord.CorrectCount++
-			}
-		} else {
-			// Review word scheduling - standard intervals
-			switch req.Difficulty {
-			case "unknown":
-				// Show again in 1 minute for completely unknown words
-				nextReview = time.Now().Add(1 * time.Minute)
-				intervalDays = 1.0 / (24 * 60) // ~0.0007 days
-			case "hard":
-				// Show again in 5 minutes for hard words
-				nextReview = time.Now().Add(5 * time.Minute)
-				intervalDays = 5.0 / (24 * 60) // ~0.003 days
-				userWord.CorrectCount++
-			case "normal":
-				// Show again in 1 day for normal difficulty
-				nextReview = time.Now().Add(24 * time.Hour)
-				intervalDays = 1.0
-				userWord.CorrectCount++
-			case "easy":
-				// Show again in 3 days for easy words
-				nextReview = time.Now().Add(72 * time.Hour)
-				intervalDays = 3.0
-				userWord.CorrectCount++
-			}
-		}
-	}
-
-	// Update difficulty tracking based on answer
-	switch req.Difficulty {
-	case "unknown", "hard":
-		// Reset familiarity for difficult answers
-		if userWord.Familiarity > 0 {
-			userWord.Familiarity = max(0, userWord.Familiarity-1)
-		}
-	case "normal":
-		userWord.Familiarity = min(5, userWord.Familiarity+1)
-	case "easy":
-		userWord.Familiarity = min(5, userWord.Familiarity+2)
-	}
-
-	userWord.NextReview = &nextReview
-	userWord.IntervalDays = intervalDays
-	now := time.Now()
-	userWord.LastReviewed = &now  // Update LastReviewed to track today's study
-
-	// Save progress
-	if userWord.ID == 0 {
-		if err := database.DB.Create(&userWord).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create progress"})
-			return
-		}
-	} else {
-		if err := database.DB.Save(&userWord).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update progress"})
-			return
-		}
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"message":        "Answer submitted successfully",
-		"next_review":    userWord.NextReview,
-		"familiarity":    userWord.Familiarity,
-		"interval_days":  userWord.IntervalDays,
-		"is_new_word":    isNewWord,
-	})
-}
 
 // Helper function to extract word IDs from a slice of words
 func getWordIDs(words []models.Word) []uint {

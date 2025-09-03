@@ -31,7 +31,50 @@ type AdminCreateRequest struct {
 	Role     string `json:"role"`
 }
 
-// AdminLogin - Moved to auth_controller.go (Keycloak-based)
+// AdminLogin handles admin login
+func AdminLogin(c *gin.Context) {
+	var req AdminLoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	var admin models.Admin
+	if err := database.DB.Where("username = ? AND is_active = ?", req.Username, true).First(&admin).Error; err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
+		return
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(admin.Password), []byte(req.Password)); err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
+		return
+	}
+
+	// Create JWT token
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"admin_id": admin.ID,
+		"username": admin.Username,
+		"role":     admin.Role,
+		"type":     "admin",
+		"exp":      time.Now().Add(time.Hour * 24 * 7).Unix(), // 7 days
+	})
+
+	tokenString, err := token.SignedString([]byte("your-admin-secret-key"))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"token": tokenString,
+		"admin": gin.H{
+			"id":       admin.ID,
+			"username": admin.Username,
+			"email":    admin.Email,
+			"role":     admin.Role,
+		},
+	})
+}
 
 // AdminRegister creates a new admin account
 func AdminRegister(c *gin.Context) {
@@ -85,7 +128,25 @@ func AdminRegister(c *gin.Context) {
 	})
 }
 
-// GetAdminProfile - Moved to auth_controller.go (Keycloak-based)
+// GetAdminProfile returns current admin info
+func GetAdminProfile(c *gin.Context) {
+	adminID, _ := c.Get("admin_id")
+	
+	var admin models.Admin
+	if err := database.DB.First(&admin, adminID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Admin not found"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"id":       admin.ID,
+		"username": admin.Username,
+		"email":    admin.Email,
+		"role":     admin.Role,
+		"is_active": admin.IsActive,
+		"created_at": admin.CreatedAt,
+	})
+}
 
 // GetAllUsers returns all regular users for admin management with stats
 func GetAllUsers(c *gin.Context) {
@@ -733,7 +794,7 @@ func GetAllDecks(c *gin.Context) {
 	query.Count(&total)
 
 	var decks []models.Deck
-	if err := query.Preload("User").Preload("DeckWords.Word").
+	if err := query.Preload("DeckWords.Word").
 		Offset(offset).Limit(limit).Find(&decks).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch decks"})
 		return
@@ -779,7 +840,7 @@ func GetAllDecks(c *gin.Context) {
 			"is_public":   deck.IsPublic,
 			"created_at":  deck.CreatedAt,
 			"updated_at":  deck.UpdatedAt,
-			"user":        deck.User,
+			"creator":     "", // TODO: Get creator from Keycloak
 			"deck_words":  deck.DeckWords,
 			"stats": gin.H{
 				"total_words":         totalWords,
@@ -814,12 +875,17 @@ func CreatePublicDeck(c *gin.Context) {
 		return
 	}
 
-	// Create deck with admin as creator (using UserID 0 to indicate admin-created)
+	// Get admin user ID from context
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
+
+	// Create deck with admin as creator
 	deck := models.Deck{
-		UserID:      0, // Admin-created decks use UserID 0
-		Name:        req.Name,
-		Description: req.Description,
-		IsPublic:    true,
+		KeycloakUserID: keycloakUserID.(string),
+		OrgID:          orgID.(string),
+		Name:           req.Name,
+		Description:    req.Description,
+		IsPublic:       true,
 	}
 
 	if err := database.DB.Create(&deck).Error; err != nil {
@@ -989,15 +1055,17 @@ func CloneDeck(c *gin.Context) {
 		return
 	}
 
-	// Get admin ID from context
-	adminID, _ := c.Get("admin_id")
+	// Get admin user ID from context
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
 
 	// Create new deck
 	newDeck := models.Deck{
-		UserID:      adminID.(uint),
-		Name:        req.Name,
-		Description: req.Description,
-		IsPublic:    false, // Start as private
+		KeycloakUserID: keycloakUserID.(string),
+		OrgID:          orgID.(string),
+		Name:           req.Name,
+		Description:    req.Description,
+		IsPublic:       false, // Start as private
 	}
 
 	if err := database.DB.Create(&newDeck).Error; err != nil {
@@ -1122,13 +1190,18 @@ func CreatePublicDeckFromFile(c *gin.Context) {
 		return
 	}
 
+	// Get admin user ID from context
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
+
 	// Create deck
 	deck := models.Deck{
-		UserID:      0, // Admin-created decks use UserID 0
-		Name:        req.Name,
-		Description: req.Description,
-		IsPublic:    true,
-		Hash:        hashValue,
+		KeycloakUserID: keycloakUserID.(string),
+		OrgID:          orgID.(string),
+		Name:           req.Name,
+		Description:    req.Description,
+		IsPublic:       true,
+		Hash:           hashValue,
 	}
 
 	if err := database.DB.Create(&deck).Error; err != nil {

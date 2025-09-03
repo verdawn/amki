@@ -1,0 +1,571 @@
+openapi: 3.0.3
+info:
+  title: AMKI Admin Service API
+  description: AMKI English vocabulary learning platform - Admin Service APIs for
+    managing users, words, and system administration with Keycloak authentication.
+  version: 1.0.0
+  contact:
+    name: AMKI Development Team
+    url: https://github.com/amki-project/amki-service
+servers:
+- url: http://localhost:8082
+  description: Development server
+paths:
+  /admin/api/decks:
+    get:
+      tags:
+      - Deck Management
+      summary: Get all decks
+      description: Get list of all public and private decks
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: Page number
+        schema:
+          type: integer
+          example: 1
+      - name: limit
+        in: query
+        required: false
+        description: Items per page
+        schema:
+          type: integer
+          example: 20
+      - name: type
+        in: query
+        required: false
+        description: Deck type (public/private)
+        schema:
+          type: string
+          example: public
+      responses:
+        '200':
+          description: List of decks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  decks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        created_at:
+                          type: string
+                          example: '2024-01-01T00:00:00Z'
+                        creator_id:
+                          type: string
+                          example: uuid
+                        description:
+                          type: string
+                          example: Essential English words
+                        id:
+                          type: string
+                          example: uuid
+                        is_public:
+                          type: boolean
+                          example: true
+                        name:
+                          type: string
+                          example: Basic Vocabulary
+                        word_count:
+                          type: integer
+                          example: 50
+        '401':
+          description: Unauthorized
+  /admin/api/users:
+    get:
+      tags:
+      - User Management
+      summary: Get all users
+      description: Get paginated list of all users in the system
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: 'Page number (default: 1)'
+        schema:
+          type: integer
+          example: 1
+      - name: limit
+        in: query
+        required: false
+        description: 'Items per page (default: 20)'
+        schema:
+          type: integer
+          example: 20
+      - name: search
+        in: query
+        required: false
+        description: Search by username or email
+        schema:
+          type: string
+          example: john
+      responses:
+        '200':
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pagination:
+                    type: object
+                    properties:
+                      limit:
+                        type: integer
+                        example: 20
+                      page:
+                        type: integer
+                        example: 1
+                      total:
+                        type: integer
+                        example: 100
+                      total_pages:
+                        type: integer
+                        example: 5
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        created_at:
+                          type: string
+                          example: '2024-01-01T00:00:00Z'
+                        email:
+                          type: string
+                          example: john@example.com
+                        id:
+                          type: string
+                          example: uuid
+                        last_login:
+                          type: string
+                          example: '2024-01-15T10:30:00Z'
+                        username:
+                          type: string
+                          example: john.doe
+                        word_count:
+                          type: integer
+                          example: 150
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden - Admin access required
+    post:
+      tags:
+      - User Management
+      summary: Create new user
+      description: Create a new user account
+      security:
+      - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  example: new.user@example.com
+                password:
+                  type: string
+                  example: secure_password123
+                username:
+                  type: string
+                  example: new.user
+              required:
+              - username
+              - email
+              - password
+      responses:
+        '201':
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: User created successfully
+                  user_id:
+                    type: string
+                    example: uuid
+        '400':
+          description: Bad request - Invalid input
+        '401':
+          description: Unauthorized
+        '409':
+          description: Conflict - User already exists
+  /admin/api/words:
+    get:
+      tags:
+      - Word Management
+      summary: Get all words
+      description: Get paginated list of all words in the system across all users
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: 'Page number (default: 1)'
+        schema:
+          type: integer
+          example: 1
+      - name: limit
+        in: query
+        required: false
+        description: 'Items per page (default: 50)'
+        schema:
+          type: integer
+          example: 50
+      - name: search
+        in: query
+        required: false
+        description: Search by word or definition
+        schema:
+          type: string
+          example: apple
+      - name: status
+        in: query
+        required: false
+        description: Filter by word status
+        schema:
+          type: string
+          example: active
+      - name: user_id
+        in: query
+        required: false
+        description: Filter by user ID
+        schema:
+          type: string
+          example: uuid
+      responses:
+        '200':
+          description: List of words
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pagination:
+                    type: object
+                    properties:
+                      limit:
+                        type: integer
+                        example: 50
+                      page:
+                        type: integer
+                        example: 1
+                      total:
+                        type: integer
+                        example: 15000
+                      total_pages:
+                        type: integer
+                        example: 300
+                  words:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        created_at:
+                          type: string
+                          example: '2024-01-01T00:00:00Z'
+                        definition:
+                          type: string
+                          example: A red or green fruit
+                        difficulty:
+                          type: number
+                          example: 2.5
+                        id:
+                          type: string
+                          example: uuid
+                        status:
+                          type: string
+                          example: active
+                        user_id:
+                          type: string
+                          example: uuid
+                        username:
+                          type: string
+                          example: john.doe
+                        word:
+                          type: string
+                          example: apple
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden - Admin access required
+    post:
+      tags:
+      - Word Management
+      summary: Create word for user
+      description: Create a new word and assign it to a specific user
+      security:
+      - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                category:
+                  type: string
+                  example: education
+                definition:
+                  type: string
+                  example: The body of words used in a particular language
+                user_id:
+                  type: string
+                  example: uuid
+                word:
+                  type: string
+                  example: vocabulary
+              required:
+              - word
+              - user_id
+      responses:
+        '201':
+          description: Word created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Word created successfully
+                  word_id:
+                    type: string
+                    example: uuid
+        '400':
+          description: Bad request - Invalid input
+        '401':
+          description: Unauthorized
+        '404':
+          description: User not found
+  /admin/api/words/{id}:
+    put:
+      tags:
+      - Word Management
+      summary: Update word
+      description: Update an existing word's information
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Word ID
+        schema:
+          type: string
+          example: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                category:
+                  type: string
+                  example: education
+                definition:
+                  type: string
+                  example: Updated definition
+                status:
+                  type: string
+                  example: active
+                word:
+                  type: string
+                  example: vocabulary
+      responses:
+        '200':
+          description: Word updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Word updated successfully
+        '400':
+          description: Bad request - Invalid input
+        '401':
+          description: Unauthorized
+        '404':
+          description: Word not found
+    delete:
+      tags:
+      - Word Management
+      summary: Delete word
+      description: Permanently delete a word from the system
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Word ID
+        schema:
+          type: string
+          example: uuid
+      responses:
+        '200':
+          description: Word deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Word deleted successfully
+        '401':
+          description: Unauthorized
+        '404':
+          description: Word not found
+  /admin/auth/login:
+    post:
+      tags:
+      - Admin Authentication
+      summary: Admin login
+      description: Authenticate admin user and receive JWT token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  example: password
+                username:
+                  type: string
+                  example: admin
+              required:
+              - username
+              - password
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  expires_at:
+                    type: string
+                    example: '2024-01-01T12:00:00Z'
+                  token:
+                    type: string
+                    example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: Invalid credentials
+  /health:
+    get:
+      tags:
+      - Health
+      summary: Health check
+      description: Check if the Admin Service is running
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  auth_provider:
+                    type: string
+                    example: keycloak
+                  keycloak_realm:
+                    type: string
+                    example: amki
+                  message:
+                    type: string
+                    example: AMKI Admin Service is running
+                  status:
+                    type: string
+                    example: healthy
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Keycloak JWT token authentication for admin access. Get token
+        from: http://192.168.0.202:8180/realms/amki/protocol/openid-connect/certs'
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: Error message
+      required:
+      - error
+    User:
+      type: object
+      properties:
+        created_at:
+          type: string
+          example: '2024-01-01T00:00:00Z'
+        email:
+          type: string
+          example: john@example.com
+        id:
+          type: string
+          example: uuid
+        last_login:
+          type: string
+          example: '2024-01-15T10:30:00Z'
+        username:
+          type: string
+          example: john.doe
+        word_count:
+          type: integer
+          example: 150
+    Word:
+      type: object
+      properties:
+        created_at:
+          type: string
+          example: '2024-01-01T00:00:00Z'
+        definition:
+          type: string
+          example: A red or green fruit
+        difficulty:
+          type: number
+          example: 2.5
+        id:
+          type: string
+          example: uuid
+        status:
+          type: string
+          example: active
+        user_id:
+          type: string
+          example: uuid
+        word:
+          type: string
+          example: apple

@@ -7,8 +7,8 @@ This is a unified Go service that provides both **User Service** (port 8083) and
 
 ### Unified Binary Architecture  
 - **Single Binary**: `cmd/unified/main.go` - Runs both services concurrently using goroutines
-- **User Service**: Port 8083 (사용자/고객사 API)  
-- **Admin Service**: Port 8084 (관리자 API)
+- **User Service**: Port 8081 (사용자/고객사 API)  
+- **Admin Service**: Port 8082 (관리자 API)
 - **Shared Code**: Common models, utils, database, and middleware
 - **Separated Controllers**: User controllers vs admin_controllers packages
 
@@ -22,10 +22,10 @@ This is a unified Go service that provides both **User Service** (port 8083) and
 
 ### Individual Servers (Alternative)
 ```bash  
-# Start User Service only (port 8083)
+# Start User Service only (port 8081)
 ./run-user-server.sh
 
-# Start Admin Service only (port 8084) 
+# Start Admin Service only (port 8082) 
 ./run-admin-server.sh
 ```
 
@@ -41,6 +41,26 @@ This is a unified Go service that provides both **User Service** (port 8083) and
 - PostgreSQL RLS 정책을 통한 멀티테넌트 데이터 격리
 - 단어 학습, 덱 관리, 진행률 추적 비즈니스 로직
 - LLM 서비스와 연동한 자동 정의 생성
+
+## 🔥 CRITICAL: API 호출 아키텍처
+**모든 프론트엔드 API 요청은 BFF를 통해서만 이루어집니다**
+
+```
+Frontend → BFF (8080) → Backend Services (8081/8082)
+          세션쿠키      JWT 인증
+```
+
+### BFF (Backend for Frontend) 역할:
+- **세션 관리**: 프론트엔드는 세션 쿠키로 인증
+- **JWT 변환**: BFF가 세션을 JWT로 변환하여 백엔드 호출  
+- **프록시**: 모든 `/api/*` 요청을 백엔드로 프록시
+- **CORS 처리**: 프론트엔드-백엔드 간 CORS 문제 해결
+
+### 테스트 방법:
+- ✅ **정상**: BFF 통한 요청 → 200 OK (JWT 자동 추가)
+- ❌ **비정상**: 직접 백엔드 호출 → 401 Unauthorized (JWT 없음)
+
+**따라서 백엔드 API 테스트 시 직접 호출하면 401 에러가 정상입니다!**
 
 ## Security Requirements (CRITICAL)
 - **RLS 필수**: 모든 멀티테넌트 테이블에 USING + WITH CHECK 정책
@@ -62,6 +82,42 @@ This is a unified Go service that provides both **User Service** (port 8083) and
 2. **RLS Always**: 새 테이블 생성 시 즉시 RLS 정책 적용
 3. **Context Injection**: 모든 핸들러에서 org_id 컨텍스트 확인
 4. **Fail Secure**: RLS 정책 미적용 시 접근 거부
+5. **OpenAPI Documentation**: API 수정 시 반드시 YAML 파일로 저장
+
+## OpenAPI Documentation Management
+
+### 📋 **CRITICAL: API 수정 시 YAML 생성 필수**
+
+현재 OpenAPI 스펙은 Go 코드(`openapi/user_spec.go`, `openapi/admin_spec.go`)로만 관리되고 있습니다. 
+**API를 수정할 때마다 반드시 다음 작업을 수행해야 합니다:**
+
+#### **User Service OpenAPI YAML 생성**
+```bash
+# User Service 스펙을 YAML로 저장
+curl -s http://localhost:8081/openapi.json | \
+  python3 -c "import json,yaml,sys; print(yaml.dump(json.load(sys.stdin), default_flow_style=False))" > \
+  openapi/user-service.yaml
+```
+
+#### **Admin Service OpenAPI YAML 생성**
+```bash
+# Admin Service 스펙을 YAML로 저장  
+curl -s http://localhost:8082/openapi.json | \
+  python3 -c "import json,yaml,sys; print(yaml.dump(json.load(sys.stdin), default_flow_style=False))" > \
+  openapi/admin-service.yaml
+```
+
+#### **API 수정 워크플로우**
+1. Go 코드에서 OpenAPI 스펙 수정 (`openapi/*.go`)
+2. 백엔드 재시작 후 JSON 엔드포인트 확인
+3. **필수**: 위 명령어로 YAML 파일 생성/업데이트
+4. Git 커밋에 YAML 파일 포함
+
+#### **Why YAML is Required**
+- **Frontend 개발**: 타입 생성 및 API 클라이언트 코드 자동화
+- **외부 도구 연동**: Postman, Insomnia, Swagger UI 등
+- **문서화**: 사람이 읽기 쉬운 API 문서
+- **CI/CD**: API 스펙 검증 및 테스트 자동화
 
 ## Core Middleware
 ```go

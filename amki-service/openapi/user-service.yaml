@@ -1,0 +1,1145 @@
+openapi: 3.0.3
+info:
+  title: AMKI User Service API
+  description: AMKI English vocabulary learning platform - User Service APIs for managing
+    words, decks, and study progress with Keycloak authentication.
+  version: 1.0.0
+  contact:
+    name: AMKI Development Team
+    url: https://github.com/amki-project/amki-service
+servers:
+- url: http://localhost:8081
+  description: Development server
+paths:
+  /api/analytics/learning:
+    get:
+      tags:
+      - Analytics
+      summary: Get learning analytics
+      description: Get comprehensive learning statistics and analytics
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          description: Learning analytics data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accuracy_rate:
+                    type: number
+                    example: 85.5
+                  daily_streak:
+                    type: integer
+                    example: 7
+                  level_distribution:
+                    type: object
+                    properties:
+                      advanced:
+                        type: integer
+                        example: 10
+                      beginner:
+                        type: integer
+                        example: 20
+                      intermediate:
+                        type: integer
+                        example: 15
+                  progress_rate:
+                    type: number
+                    example: 30
+                  studied_words:
+                    type: integer
+                    example: 45
+                  total_words:
+                    type: integer
+                    example: 150
+                  weekly_study_time:
+                    type: integer
+                    example: 120
+        '401':
+          description: Unauthorized
+  /api/decks:
+    get:
+      tags:
+      - Decks
+      summary: Get user's personal decks
+      description: Get list of user's personal decks
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: Page number
+        schema:
+          type: integer
+          example: 1
+      - name: limit
+        in: query
+        required: false
+        description: Items per page
+        schema:
+          type: integer
+          example: 20
+      responses:
+        '200':
+          description: List of user's decks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  decks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        created_at:
+                          type: string
+                          format: date-time
+                        description:
+                          type: string
+                        id:
+                          type: integer
+                        is_public:
+                          type: boolean
+                        name:
+                          type: string
+                        word_count:
+                          type: integer
+                  total:
+                    type: integer
+        '401':
+          description: Unauthorized
+    post:
+      tags:
+      - Decks
+      summary: Create a new personal deck
+      description: Create a new personal deck for the user
+      security:
+      - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                description:
+                  type: string
+                  example: Personal vocabulary deck
+                name:
+                  type: string
+                  example: My Vocabulary
+              required:
+              - name
+      responses:
+        '201':
+          description: Deck created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deck_id:
+                    type: integer
+                  message:
+                    type: string
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized
+  /api/decks/{id}:
+    get:
+      tags:
+      - Decks
+      summary: Get a deck
+      description: Get a specific deck with its words
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Deck ID
+        schema:
+          type: integer
+          example: 1
+      responses:
+        '200':
+          description: Deck details with words
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created_at:
+                    type: string
+                    format: date-time
+                  description:
+                    type: string
+                  id:
+                    type: integer
+                  is_added:
+                    type: boolean
+                  is_owner:
+                    type: boolean
+                  is_public:
+                    type: boolean
+                  name:
+                    type: string
+                  word_count:
+                    type: integer
+                  words:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        definition:
+                          type: string
+                        english_def:
+                          type: string
+                        id:
+                          type: integer
+                        korean_def:
+                          type: string
+                        word:
+                          type: string
+        '401':
+          description: Unauthorized
+        '404':
+          description: Deck not found
+    delete:
+      tags:
+      - Decks
+      summary: Delete a personal deck
+      description: Delete user's personal deck
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Deck ID
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Deck deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        '401':
+          description: Unauthorized
+        '404':
+          description: Deck not found
+  /api/decks/{id}/words:
+    post:
+      tags:
+      - Decks
+      summary: Add word to deck
+      description: Add a word to a specific deck
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Deck ID
+        schema:
+          type: integer
+          example: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                word_id:
+                  type: integer
+                  example: 123
+              required:
+              - word_id
+      responses:
+        '201':
+          description: Word added to deck successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Word added to deck successfully
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized
+        '404':
+          description: Deck or word not found
+  /api/decks/{id}/words/{word_id}:
+    delete:
+      tags:
+      - Decks
+      summary: Remove word from deck
+      description: Remove a word from a specific deck
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Deck ID
+        schema:
+          type: integer
+          example: 1
+      - name: word_id
+        in: path
+        required: true
+        description: Word ID
+        schema:
+          type: integer
+          example: 123
+      responses:
+        '200':
+          description: Word removed from deck successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Word removed from deck successfully
+        '401':
+          description: Unauthorized
+        '404':
+          description: Deck or word not found
+  /api/profile:
+    get:
+      tags:
+      - User
+      summary: Get user profile
+      description: Get current user's profile information
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  email:
+                    type: string
+                    example: kyusik.shin@verdawn.com
+                  org_id:
+                    type: string
+                    example: default
+                  user_id:
+                    type: string
+                    example: f6487992-886d-464e-9925-2f79fd92c1ca
+                  username:
+                    type: string
+                    example: kyusik.shin
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: Authorization header required
+  /api/public-decks:
+    get:
+      tags:
+      - Decks
+      summary: Get public decks
+      description: Get list of public decks created by administrators
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: Page number
+        schema:
+          type: integer
+          example: 1
+      - name: limit
+        in: query
+        required: false
+        description: Items per page
+        schema:
+          type: integer
+          example: 20
+      - name: search
+        in: query
+        required: false
+        description: Search term for deck name or description
+        schema:
+          type: string
+      responses:
+        '200':
+          description: List of public decks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  decks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        created_at:
+                          type: string
+                          format: date-time
+                        description:
+                          type: string
+                        id:
+                          type: integer
+                        name:
+                          type: string
+                        usage_count:
+                          type: integer
+                        word_count:
+                          type: integer
+                  limit:
+                    type: integer
+                  page:
+                    type: integer
+                  total:
+                    type: integer
+        '401':
+          description: Unauthorized
+  /api/public-decks/{id}/copy:
+    post:
+      tags:
+      - Decks
+      summary: Copy public deck to personal collection
+      description: Create a personal copy of a public deck
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Public deck ID
+        schema:
+          type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                description:
+                  type: string
+                  description: Custom description for the copied deck
+                name:
+                  type: string
+                  description: Custom name for the copied deck
+      responses:
+        '201':
+          description: Deck copied successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deck:
+                    type: object
+                    properties:
+                      created_at:
+                        type: string
+                        format: date-time
+                      description:
+                        type: string
+                      id:
+                        type: integer
+                      is_public:
+                        type: boolean
+                      name:
+                        type: string
+                      original_deck_id:
+                        type: integer
+                      word_count:
+                        type: integer
+                  message:
+                    type: string
+        '400':
+          description: Invalid deck ID
+        '401':
+          description: Unauthorized
+        '404':
+          description: Public deck not found
+  /api/study/answer:
+    post:
+      tags:
+      - Study
+      summary: Submit study answer
+      description: Submit an answer for a studied word and update spaced repetition
+        schedule
+      security:
+      - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confidence:
+                  type: integer
+                  description: Confidence level (1-5)
+                is_correct:
+                  type: boolean
+                  description: Whether the answer was correct
+                response_time:
+                  type: integer
+                  description: Response time in milliseconds
+                study_mode:
+                  type: string
+                  description: Study mode used
+                  example: korean
+                word_id:
+                  type: integer
+                  description: ID of the word being studied
+              required:
+              - word_id
+              - is_correct
+              - study_mode
+      responses:
+        '200':
+          description: Answer submitted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  next_review_in_hours:
+                    type: integer
+                    description: Hours until next review
+                  word_progress:
+                    type: object
+                    properties:
+                      confidence:
+                        type: number
+                      correct_count:
+                        type: integer
+                      ease_factor:
+                        type: number
+                      familiarity:
+                        type: integer
+                      interval_days:
+                        type: number
+                      next_review:
+                        type: string
+                        description: ISO 8601 timestamp
+                      review_count:
+                        type: integer
+                      word_id:
+                        type: integer
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized
+        '404':
+          description: Word not found for this user
+  /api/study/due:
+    get:
+      tags:
+      - Study
+      summary: Get due words for study
+      description: Get words that are due for review based on spaced repetition algorithm
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        description: Maximum number of words to return
+        schema:
+          type: integer
+          example: 20
+      responses:
+        '200':
+          description: Due words
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_due:
+                    type: integer
+                    example: 15
+                  words:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        definition:
+                          type: string
+                        difficulty:
+                          type: number
+                        due_date:
+                          type: string
+                        id:
+                          type: string
+                        word:
+                          type: string
+        '401':
+          description: Unauthorized
+  /api/study/session:
+    get:
+      tags:
+      - Study
+      summary: Get study session
+      description: Get a study session with cards based on spaced repetition algorithm
+        and user preferences
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: decks
+        in: query
+        required: false
+        description: Comma-separated deck IDs to include
+        schema:
+          type: string
+          example: 1,2,3
+      - name: limit
+        in: query
+        required: false
+        description: Maximum number of cards to return
+        schema:
+          type: integer
+          example: 70
+      - name: new_cards_limit
+        in: query
+        required: false
+        description: Maximum number of new cards
+        schema:
+          type: integer
+          example: 20
+      - name: review_cards_limit
+        in: query
+        required: false
+        description: Maximum number of review cards
+        schema:
+          type: integer
+          example: 50
+      - name: mode
+        in: query
+        required: false
+        description: Study mode (korean/english)
+        schema:
+          type: string
+          example: korean
+      - name: extra_percentage
+        in: query
+        required: false
+        description: Extra cards percentage
+        schema:
+          type: integer
+          example: 20
+      - name: extra_days
+        in: query
+        required: false
+        description: Extra days for due cards
+        schema:
+          type: integer
+          example: 3
+      responses:
+        '200':
+          description: Study session cards
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cards:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        card_type:
+                          type: string
+                          example: new
+                        definition:
+                          type: string
+                        difficulty:
+                          type: number
+                        due_date:
+                          type: string
+                        id:
+                          type: string
+                        word:
+                          type: string
+                  session_stats:
+                    type: object
+                    properties:
+                      due_cards:
+                        type: integer
+                      new_cards:
+                        type: integer
+                      review_cards:
+                        type: integer
+                      total_cards:
+                        type: integer
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized
+  /api/study/sessions:
+    post:
+      tags:
+      - Study
+      summary: Start study session
+      description: Create a new study session
+      security:
+      - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                deck_id:
+                  type: integer
+                  description: Optional deck ID to study from
+                mode:
+                  type: string
+                  description: Study mode (korean or english)
+              required:
+              - mode
+      responses:
+        '201':
+          description: Study session created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deck_id:
+                    type: integer
+                  id:
+                    type: integer
+                    description: Session ID
+                  mode:
+                    type: string
+                  started_at:
+                    type: string
+                    description: ISO 8601 timestamp
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized
+  /api/study/sessions/{id}/complete:
+    put:
+      tags:
+      - Study
+      summary: Complete study session
+      description: Mark a study session as completed with results
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Session ID
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                correct_answers:
+                  type: integer
+                  description: Number of correct answers
+                words_studied:
+                  type: integer
+                  description: Number of words studied
+      responses:
+        '200':
+          description: Session completed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  completed_at:
+                    type: string
+                    description: ISO 8601 timestamp
+                  correct_answers:
+                    type: integer
+                  id:
+                    type: integer
+                  session_duration:
+                    type: integer
+                    description: Duration in seconds
+                  words_studied:
+                    type: integer
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized
+        '404':
+          description: Session not found
+  /api/study/stats:
+    get:
+      tags:
+      - Study
+      summary: Get study statistics
+      description: Get comprehensive study statistics for the user including retention
+        rate and progress
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          description: Study statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  due_words:
+                    type: integer
+                    description: Number of words due for review
+                  familiarity_distribution:
+                    type: object
+                    description: Distribution of words by familiarity level
+                    properties:
+                      '0':
+                        type: integer
+                      '1':
+                        type: integer
+                      '2':
+                        type: integer
+                      '3':
+                        type: integer
+                      '4':
+                        type: integer
+                      '5':
+                        type: integer
+                  mastered_words:
+                    type: integer
+                    description: Number of mastered words (familiarity >= 5)
+                  retention_rate:
+                    type: number
+                    description: Overall retention rate (0.0 - 1.0)
+                  total_words:
+                    type: integer
+                    description: Total number of words in user's collection
+                  weekly_stats:
+                    type: object
+                    properties:
+                      correct_answers:
+                        type: integer
+                        description: Correct answers in last 7 days
+                      sessions:
+                        type: integer
+                        description: Study sessions in last 7 days
+                      words_studied:
+                        type: integer
+                        description: Words studied in last 7 days
+        '401':
+          description: Unauthorized
+  /api/words:
+    get:
+      tags:
+      - Words
+      summary: Get user's words
+      description: Get paginated list of user's words with optional filtering
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: 'Page number (default: 1)'
+        schema:
+          type: integer
+          example: 1
+      - name: limit
+        in: query
+        required: false
+        description: 'Items per page (default: 20)'
+        schema:
+          type: integer
+          example: 20
+      - name: search
+        in: query
+        required: false
+        description: Search term
+        schema:
+          type: string
+          example: apple
+      - name: category
+        in: query
+        required: false
+        description: Word category filter
+        schema:
+          type: string
+          example: food
+      responses:
+        '200':
+          description: List of words
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pagination:
+                    type: object
+                    properties:
+                      limit:
+                        type: integer
+                        example: 20
+                      page:
+                        type: integer
+                        example: 1
+                      total:
+                        type: integer
+                        example: 3000
+                      total_pages:
+                        type: integer
+                        example: 150
+                  words:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        created_at:
+                          type: string
+                          example: '2024-01-01T00:00:00Z'
+                        definition:
+                          type: string
+                          example: A fruit
+                        id:
+                          type: string
+                          example: uuid
+                        word:
+                          type: string
+                          example: apple
+        '401':
+          description: Unauthorized
+    post:
+      tags:
+      - Words
+      summary: Create a new word
+      description: Add a new word to user's vocabulary
+      security:
+      - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                definition:
+                  type: string
+                  example: A red or green fruit
+                word:
+                  type: string
+                  example: apple
+              required:
+              - word
+      responses:
+        '201':
+          description: Word created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Word created successfully
+                  word_id:
+                    type: string
+                    example: uuid
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized
+  /api/words/{id}:
+    put:
+      tags:
+      - Words
+      summary: Update a word
+      description: Update word definitions and metadata
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Word ID
+        schema:
+          type: integer
+          example: 123
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                antonyms:
+                  type: string
+                  example: ''
+                derivatives:
+                  type: string
+                  example: applesauce, apple pie
+                english_def:
+                  type: string
+                  example: A red or green fruit
+                etymology:
+                  type: string
+                  example: From Old English æppel
+                korean_def:
+                  type: string
+                  example: 사과 (과일)
+                pronunciation:
+                  type: string
+                  example: /ˈæpəl/
+                synonyms:
+                  type: string
+                  example: fruit
+      responses:
+        '200':
+          description: Word updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Word updated successfully
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized
+        '404':
+          description: Word not found
+    delete:
+      tags:
+      - Words
+      summary: Delete a word
+      description: Delete a word from user's vocabulary
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Word ID
+        schema:
+          type: integer
+          example: 123
+      responses:
+        '200':
+          description: Word deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Word deleted successfully
+        '401':
+          description: Unauthorized
+        '404':
+          description: Word not found
+  /auth/info:
+    get:
+      tags:
+      - Authentication
+      summary: Get authentication info
+      description: Get Keycloak authentication configuration
+      responses:
+        '200':
+          description: Authentication configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  auth_url:
+                    type: string
+                    example: http://192.168.0.202:8180/realms/amki/protocol/openid-connect/auth
+                  client_id:
+                    type: string
+                    example: amki-user-frontend
+                  message:
+                    type: string
+                    example: Use Keycloak for authentication. Direct login/register
+                      not supported.
+                  provider:
+                    type: string
+                    example: keycloak
+                  realm:
+                    type: string
+                    example: amki
+  /health:
+    get:
+      tags:
+      - Health
+      summary: Health check
+      description: Check if the User Service is running
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  auth_provider:
+                    type: string
+                    example: keycloak
+                  keycloak_realm:
+                    type: string
+                    example: amki
+                  message:
+                    type: string
+                    example: AMKI User Service is running
+                  status:
+                    type: string
+                    example: healthy
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Keycloak JWT token authentication. Get token from: http://192.168.0.202:8180/realms/amki/protocol/openid-connect/certs'
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: Error message
+      required:
+      - error

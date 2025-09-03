@@ -169,11 +169,12 @@ func (s *SpacedRepetitionService) GetOptimalStudyCount(totalWords int) int {
 
 // UserWordProgress represents user progress data needed for spaced repetition
 type UserWordProgress struct {
-	ID           uint
-	UserID       uint
-	WordID       uint
-	Familiarity  int
-	LastReviewed *time.Time
+	ID              uint
+	KeycloakUserID  string
+	OrgID           string
+	WordID          uint
+	Familiarity     int
+	LastReviewed    *time.Time
 	NextReview   *time.Time
 	ReviewCount  int
 	CorrectCount int

@@ -125,7 +125,7 @@ func (a *AnkiAlgorithm) CalculateNextReview(progress UserProgress, performance S
 	}
 	
 	// Add some randomization to prevent patterns
-	jitter := 1.0 + (math.Sin(float64(progress.WordID+progress.UserID))*0.1)
+	jitter := 1.0 + (math.Sin(float64(progress.WordID))*0.1)
 	nextInterval *= jitter
 	
 	return now.Add(time.Duration(nextInterval * 24 * float64(time.Hour)))

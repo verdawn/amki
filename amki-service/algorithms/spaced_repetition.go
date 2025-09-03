@@ -19,7 +19,6 @@ type StudyPerformance struct {
 // UserProgress represents current learning progress for a word
 type UserProgress struct {
 	WordID          uint      `json:"word_id"`
-	UserID          uint      `json:"user_id"`
 	ReviewCount     int       `json:"review_count"`
 	CorrectCount    int       `json:"correct_count"`
 	IntervalDays    float64   `json:"interval_days"`

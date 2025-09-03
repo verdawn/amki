@@ -1,11 +1,14 @@
 package main
 
 import (
+	"log"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/joho/godotenv"
 	"amki-backend/database"
 	"amki-backend/controllers"
 	"amki-backend/admin_controllers"
@@ -32,6 +35,52 @@ func createUserServer() *gin.Engine {
 		}
 		
 		utils.LogAPIRequest(c.FullPath(), c.Request.Method, userIDStr, c.Writer.Status(), duration.String())
+	})
+
+	// Add CORS middleware with credentials support
+	r.Use(func(c *gin.Context) {
+		origin := c.Request.Header.Get("Origin")
+		// Allow specific origins for credentials mode
+		allowedOrigins := []string{
+			"http://localhost:5173",
+			"http://127.0.0.1:5173",
+			"http://192.168.0.202:5173",
+			"http://localhost:5174",
+			"http://127.0.0.1:5174", 
+			"http://192.168.0.202:5174",
+			"http://localhost:8080",
+			"http://127.0.0.1:8080",
+			"http://192.168.0.202:8080",
+			"http://localhost:8090",
+			"http://127.0.0.1:8090",
+			"http://192.168.0.202:8090",
+		}
+		
+		allowOrigin := ""
+		for _, allowedOrigin := range allowedOrigins {
+			if origin == allowedOrigin {
+				allowOrigin = origin
+				break
+			}
+		}
+		
+		// If no origin header or not in allowed list, allow localhost for development
+		if allowOrigin == "" && (origin == "" || origin == "null") {
+			allowOrigin = "http://localhost:5173"
+		}
+		
+		c.Header("Access-Control-Allow-Origin", allowOrigin)
+		c.Header("Access-Control-Allow-Credentials", "true")
+		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization")
+		c.Header("Access-Control-Expose-Headers", "Content-Length")
+		c.Header("Access-Control-Max-Age", "86400")
+		
+		if c.Request.Method == "OPTIONS" {
+			c.AbortWithStatus(204)
+			return
+		}
+		c.Next()
 	})
 
 	// Health check
@@ -93,31 +142,17 @@ func createUserServer() *gin.Engine {
 		
 		// Public decks
 		api.GET("/public-decks", controllers.GetPublicDecks)
-		api.POST("/public-decks/:id/add", controllers.AddPublicDeckToUser)
-		api.DELETE("/public-decks/:id/remove", controllers.RemovePublicDeckFromUser)
+		api.POST("/public-decks/:id/copy", controllers.AddPublicDeckToUser)
 		
-		// Study routes (legacy)
+		// Study routes - unified and improved
 		api.GET("/study/due", controllers.GetDueWords)
-		api.GET("/study/stats", controllers.GetStudyStats)
-		api.POST("/study/sessions", controllers.StartStudySession)
-		api.PUT("/study/sessions/:id/complete", controllers.CompleteStudySession)
-		
-		// New study session routes
+		api.GET("/study/stats", controllers.GetStudyStats) 
 		api.GET("/study/session", controllers.GetStudySession)
 		api.POST("/study/answer", controllers.SubmitAnswer)
-	}
-
-	// Enhanced study system with improved spaced repetition
-	enhancedStudy := controllers.NewEnhancedStudyController()
-	studyAPI := r.Group("/api/v2/study")
-	studyAPI.Use(middleware.JWTMiddleware())
-	{
-		studyAPI.GET("/due", enhancedStudy.GetDueWords)
-		studyAPI.POST("/submit", enhancedStudy.SubmitStudyResult)
-		studyAPI.GET("/statistics", enhancedStudy.GetUserStatistics)
-		studyAPI.GET("/algorithm", enhancedStudy.GetAlgorithmInfo)
-		studyAPI.POST("/algorithm/configure", enhancedStudy.ConfigureAlgorithm)
-		studyAPI.GET("/recommendations", enhancedStudy.GetRecommendedStudySettings)
+		
+		// Study session management
+		api.POST("/study/sessions", controllers.StartStudySession)
+		api.PUT("/study/sessions/:id/complete", controllers.CompleteStudySession)
 	}
 
 	return r
@@ -142,6 +177,52 @@ func createAdminServer() *gin.Engine {
 		utils.LogAPIRequest(c.FullPath(), c.Request.Method, userIDStr, c.Writer.Status(), duration.String())
 	})
 
+	// Add CORS middleware with credentials support
+	r.Use(func(c *gin.Context) {
+		origin := c.Request.Header.Get("Origin")
+		// Allow specific origins for credentials mode
+		allowedOrigins := []string{
+			"http://localhost:5173",
+			"http://127.0.0.1:5173",
+			"http://192.168.0.202:5173",
+			"http://localhost:5174",
+			"http://127.0.0.1:5174", 
+			"http://192.168.0.202:5174",
+			"http://localhost:8080",
+			"http://127.0.0.1:8080",
+			"http://192.168.0.202:8080",
+			"http://localhost:8090",
+			"http://127.0.0.1:8090",
+			"http://192.168.0.202:8090",
+		}
+		
+		allowOrigin := ""
+		for _, allowedOrigin := range allowedOrigins {
+			if origin == allowedOrigin {
+				allowOrigin = origin
+				break
+			}
+		}
+		
+		// If no origin header or not in allowed list, allow localhost for development
+		if allowOrigin == "" && (origin == "" || origin == "null") {
+			allowOrigin = "http://localhost:5174"
+		}
+		
+		c.Header("Access-Control-Allow-Origin", allowOrigin)
+		c.Header("Access-Control-Allow-Credentials", "true")
+		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization")
+		c.Header("Access-Control-Expose-Headers", "Content-Length")
+		c.Header("Access-Control-Max-Age", "86400")
+		
+		if c.Request.Method == "OPTIONS" {
+			c.AbortWithStatus(204)
+			return
+		}
+		c.Next()
+	})
+
 	// Health check
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
@@ -156,8 +237,9 @@ func createAdminServer() *gin.Engine {
 	adminAuth := r.Group("/admin/auth")
 	{
 		adminAuth.POST("/login", admin_controllers.AdminLogin)
-		adminAuth.POST("/refresh", admin_controllers.AdminRefreshToken)
-		adminAuth.POST("/logout", admin_controllers.AdminLogout)
+		// TODO: Implement refresh and logout for admin
+		// adminAuth.POST("/refresh", admin_controllers.AdminRefreshToken)
+		// adminAuth.POST("/logout", admin_controllers.AdminLogout)
 	}
 
 	// OpenAPI Specification endpoint
@@ -199,6 +281,14 @@ func createAdminServer() *gin.Engine {
 }
 
 func main() {
+	// Load environment variables from .env file (overwrite existing ones)
+	if err := godotenv.Overload(); err != nil {
+		log.Printf("Warning: .env file not found, using system environment variables: %v", err)
+	} else {
+		log.Printf("Successfully loaded .env file with overrides")
+		log.Printf("DATABASE_URL: %s", os.Getenv("DATABASE_URL"))
+	}
+	
 	// Initialize logging
 	utils.InitLogger()
 	
@@ -213,25 +303,33 @@ func main() {
 	var wg sync.WaitGroup
 	wg.Add(2)
 	
-	// Start User Service (port 8081)
+	// Start User Service
+	userPort := os.Getenv("USER_SERVICE_PORT")
+	if userPort == "" {
+		userPort = "8081"
+	}
 	go func() {
 		defer wg.Done()
-		utils.Logger.Info("Starting AMKI User Service on port 8081")
-		if err := userServer.Run("0.0.0.0:8081"); err != nil {
+		utils.Logger.Info("Starting AMKI User Service on port " + userPort)
+		if err := userServer.Run("0.0.0.0:" + userPort); err != nil {
 			utils.Logger.Error("User Service failed to start:", err)
 		}
 	}()
 	
-	// Start Admin Service (port 8082)
+	// Start Admin Service
+	adminPort := os.Getenv("ADMIN_SERVICE_PORT")
+	if adminPort == "" {
+		adminPort = "8082"
+	}
 	go func() {
 		defer wg.Done()
-		utils.Logger.Info("Starting AMKI Admin Service on port 8082")
-		if err := adminServer.Run("0.0.0.0:8082"); err != nil {
+		utils.Logger.Info("Starting AMKI Admin Service on port " + adminPort)
+		if err := adminServer.Run("0.0.0.0:" + adminPort); err != nil {
 			utils.Logger.Error("Admin Service failed to start:", err)
 		}
 	}()
 	
-	utils.Logger.Info("AMKI Unified Service started - User: 8081, Admin: 8082")
+	utils.Logger.Info("AMKI Unified Service started - User: " + userPort + ", Admin: " + adminPort)
 	
 	// Wait for both servers
 	wg.Wait()

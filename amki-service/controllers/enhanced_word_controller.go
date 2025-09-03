@@ -350,12 +350,20 @@ func GetLearningAnalytics(c *gin.Context) {
 		Limit(10).
 		Find(&recentProgress)
 
+	// Calculate progress rate safely to avoid NaN/Inf
+	var progressRate float64
+	if totalWords > 0 {
+		progressRate = float64(studiedWords) / float64(totalWords) * 100
+	} else {
+		progressRate = 0.0
+	}
+
 	response := gin.H{
 		"overview": gin.H{
 			"total_words":    totalWords,
 			"studied_words":  studiedWords,
 			"mastered_words": masteredWords,
-			"progress_rate":  float64(studiedWords) / float64(totalWords) * 100,
+			"progress_rate":  progressRate,
 		},
 		"category_stats":  categoryStats,
 		"recent_progress": recentProgress,

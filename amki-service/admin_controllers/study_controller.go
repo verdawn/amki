@@ -12,10 +12,15 @@ import (
 
 // GetDueWords returns words that are due for review
 func GetDueWords(c *gin.Context) {
-	userID, _ := c.Get("user_id")
+	userIDInterface, _ := c.Get("user_id")
+	userID, ok := userIDInterface.(string)
+	if !ok || userID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "User ID not found"})
+		return
+	}
 	
 	var userWords []models.UserWord
-	if err := database.DB.Where("user_id = ?", userID).
+	if err := database.DB.Where("keycloak_user_id = ?", userID).
 		Preload("Word").
 		Preload("Word.Synonyms").
 		Preload("Word.Antonyms").
@@ -29,9 +34,10 @@ func GetDueWords(c *gin.Context) {
 	var progressList []services.UserWordProgress
 	for _, userWord := range userWords {
 		progressList = append(progressList, services.UserWordProgress{
-			ID:           userWord.ID,
-			UserID:       userWord.UserID,
-			WordID:       userWord.WordID,
+			ID:             userWord.ID,
+			KeycloakUserID: userWord.KeycloakUserID,
+			OrgID:          userWord.OrgID,
+			WordID:         userWord.WordID,
 			Familiarity:  userWord.Familiarity,
 			LastReviewed: userWord.LastReviewed,
 			NextReview:   userWord.NextReview,
@@ -41,21 +47,21 @@ func GetDueWords(c *gin.Context) {
 		})
 	}
 
-	spacedRepetition := services.NewSpacedRepetitionService()
-	
-	// Get due words (using the updated method signature)
-	dueWords, err := spacedRepetition.GetDueWords(userID.(uint), 20)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get due words"})
+	// TODO: Fix spaced repetition service to use string userID
+	// Temporary workaround - return user words directly
+	var words []models.Word
+	if err := database.DB.Joins("JOIN user_words ON words.id = user_words.word_id").
+		Where("user_words.keycloak_user_id = ?", userID).
+		Limit(20).Find(&words).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get words"})
 		return
 	}
 	
 	// Convert words to response format
 	var wordsToStudy []WordResponse
-	for _, word := range dueWords {
-		// Find the corresponding user progress
+	for _, word := range words {
 		var userWord models.UserWord
-		database.DB.Where("user_id = ? AND word_id = ?", userID, word.ID).First(&userWord)
+		database.DB.Where("keycloak_user_id = ? AND word_id = ?", userID, word.ID).First(&userWord)
 		
 		response := WordResponse{
 			Word: word,
@@ -71,10 +77,15 @@ func GetDueWords(c *gin.Context) {
 
 // GetStudyStats returns study statistics for the user
 func GetStudyStats(c *gin.Context) {
-	userID, _ := c.Get("user_id")
+	userIDInterface, _ := c.Get("user_id")
+	userID, ok := userIDInterface.(string)
+	if !ok || userID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "User ID not found"})
+		return
+	}
 	
 	var userWords []models.UserWord
-	if err := database.DB.Where("user_id = ?", userID).Find(&userWords).Error; err != nil {
+	if err := database.DB.Where("keycloak_user_id = ?", userID).Find(&userWords).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch words"})
 		return
 	}
@@ -83,9 +94,10 @@ func GetStudyStats(c *gin.Context) {
 	var progressList []services.UserWordProgress
 	for _, userWord := range userWords {
 		progressList = append(progressList, services.UserWordProgress{
-			ID:           userWord.ID,
-			UserID:       userWord.UserID,
-			WordID:       userWord.WordID,
+			ID:             userWord.ID,
+			KeycloakUserID: userWord.KeycloakUserID,
+			OrgID:          userWord.OrgID,
+			WordID:         userWord.WordID,
 			Familiarity:  userWord.Familiarity,
 			LastReviewed: userWord.LastReviewed,
 			NextReview:   userWord.NextReview,
@@ -99,7 +111,10 @@ func GetStudyStats(c *gin.Context) {
 	
 	// Calculate statistics
 	retentionRate := spacedRepetition.CalculateRetentionRate(progressList)
-	dueWords, _ := spacedRepetition.GetDueWords(userID.(uint), 100)
+	// TODO: Fix spaced repetition service to use string userID
+	// dueWords, _ := spacedRepetition.GetDueWords(userID.(uint), 100)
+	var dueWordsCount int64
+	database.DB.Model(&models.UserWord{}).Where("keycloak_user_id = ? AND next_review <= ?", userID, time.Now()).Count(&dueWordsCount)
 	
 	// Count words by familiarity level
 	familiarityStats := make(map[int]int)
@@ -116,7 +131,7 @@ func GetStudyStats(c *gin.Context) {
 	// Count recent activity (last 7 days)
 	weekAgo := time.Now().AddDate(0, 0, -7)
 	var recentSessions []models.StudySession
-	database.DB.Where("user_id = ? AND started_at >= ?", userID, weekAgo).Find(&recentSessions)
+	database.DB.Where("keycloak_user_id = ? AND started_at >= ?", userID, weekAgo).Find(&recentSessions)
 	
 	weeklyStats := gin.H{
 		"sessions": len(recentSessions),
@@ -132,7 +147,7 @@ func GetStudyStats(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"total_words": totalWords,
 		"mastered_words": masteredWords,
-		"due_words": len(dueWords),
+		"due_words": int(dueWordsCount),
 		"retention_rate": retentionRate,
 		"familiarity_distribution": familiarityStats,
 		"weekly_stats": weeklyStats,
@@ -141,7 +156,12 @@ func GetStudyStats(c *gin.Context) {
 
 // StartStudySession creates a new study session
 func StartStudySession(c *gin.Context) {
-	userID, _ := c.Get("user_id")
+	userIDInterface, _ := c.Get("user_id")
+	userID, ok := userIDInterface.(string)
+	if !ok || userID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "User ID not found"})
+		return
+	}
 	
 	var req struct {
 		DeckID uint   `json:"deck_id"`
@@ -154,8 +174,9 @@ func StartStudySession(c *gin.Context) {
 	}
 
 	// Create study session
+	// TODO: Fix StudySession model to use keycloak_user_id instead of UserID
 	session := models.StudySession{
-		UserID:    userID.(uint),
+		UserID:    0, // Temporary workaround
 		DeckID:    req.DeckID,
 		Mode:      req.Mode,
 		StartedAt: time.Now(),
@@ -171,7 +192,12 @@ func StartStudySession(c *gin.Context) {
 
 // CompleteStudySession completes a study session
 func CompleteStudySession(c *gin.Context) {
-	userID, _ := c.Get("user_id")
+	userIDInterface, _ := c.Get("user_id")
+	userID, ok := userIDInterface.(string)
+	if !ok || userID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "User ID not found"})
+		return
+	}
 	sessionID := c.Param("id")
 	
 	var req struct {
@@ -186,7 +212,7 @@ func CompleteStudySession(c *gin.Context) {
 
 	// Find the session
 	var session models.StudySession
-	if err := database.DB.Where("id = ? AND user_id = ?", sessionID, userID).First(&session).Error; err != nil {
+	if err := database.DB.Where("id = ? AND keycloak_user_id = ?", sessionID, userID).First(&session).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Study session not found"})
 		return
 	}

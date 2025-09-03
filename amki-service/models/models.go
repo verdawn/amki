@@ -14,10 +14,8 @@ type User struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	
-	// Relations
-	UserWords []UserWord `json:"user_words"`
-	Decks     []Deck     `json:"decks"`
-	UserDecks []UserDeck `json:"user_decks"` // Public decks added to user's collection
+	// Relations - Note: Direct relations removed due to Keycloak migration
+	// UserWords, Decks, UserDecks now use KeycloakUserID for associations
 }
 
 // Word represents an English word with definitions
@@ -47,7 +45,6 @@ type Word struct {
 // UserWord represents user-specific word progress
 type UserWord struct {
 	ID              uint      `json:"id" gorm:"primaryKey"`
-	UserID          uint      `json:"user_id" gorm:"not null"` // Legacy field - not used in PostgreSQL
 	KeycloakUserID  string    `json:"keycloak_user_id" gorm:"column:keycloak_user_id;type:uuid;not null"`
 	OrgID           string    `json:"org_id" gorm:"column:org_id;default:default"`
 	WordID          uint      `json:"word_id" gorm:"not null"`
@@ -65,36 +62,35 @@ type UserWord struct {
 	UpdatedAt       time.Time `json:"updated_at"`
 	
 	// Relations
-	User User `json:"user"`
 	Word Word `json:"word"`
 }
 
 // Deck represents a collection of words
 type Deck struct {
-	ID          uint      `json:"id" gorm:"primaryKey"`
-	UserID      uint      `json:"user_id" gorm:"not null"`
-	Name        string    `json:"name" gorm:"not null"`
-	Description string    `json:"description"`
-	IsPublic    bool      `json:"is_public" gorm:"default:false"`
-	Hash        string    `json:"hash"`                                // Hash value for txt file extraction tracking
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID             uint      `json:"id" gorm:"primaryKey"`
+	KeycloakUserID string    `json:"keycloak_user_id" gorm:"column:keycloak_user_id;type:uuid;not null"`
+	OrgID          string    `json:"org_id" gorm:"column:org_id;default:default"`
+	Name           string    `json:"name" gorm:"not null"`
+	Description    string    `json:"description"`
+	IsPublic       bool      `json:"is_public" gorm:"default:false"`
+	Hash           string    `json:"hash"`                                // Hash value for txt file extraction tracking
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 	
 	// Relations
-	User      User       `json:"user"`
 	DeckWords []DeckWord `json:"deck_words"`
 	UserDecks []UserDeck `json:"user_decks"` // Users who added this deck to their collection
 }
 
 // UserDeck represents users adding public decks to their personal collection
 type UserDeck struct {
-	ID       uint      `json:"id" gorm:"primaryKey"`
-	UserID   uint      `json:"user_id" gorm:"not null"`
-	DeckID   uint      `json:"deck_id" gorm:"not null"`
-	AddedAt  time.Time `json:"added_at"`
+	ID             uint      `json:"id" gorm:"primaryKey"`
+	KeycloakUserID string    `json:"keycloak_user_id" gorm:"column:keycloak_user_id;type:uuid;not null"`
+	OrgID          string    `json:"org_id" gorm:"column:org_id;default:default"`
+	DeckID         uint      `json:"deck_id" gorm:"not null"`
+	AddedAt        time.Time `json:"added_at"`
 	
 	// Relations
-	User User `json:"user"`
 	Deck Deck `json:"deck"`
 }
 
@@ -161,9 +157,10 @@ type StudySession struct {
 
 // WordStudyRecord represents individual word study records for analytics
 type WordStudyRecord struct {
-	ID           uint      `json:"id" gorm:"primaryKey"`
-	UserID       uint      `json:"user_id" gorm:"not null"`
-	WordID       uint      `json:"word_id" gorm:"not null"`
+	ID             uint      `json:"id" gorm:"primaryKey"`
+	KeycloakUserID string    `json:"keycloak_user_id" gorm:"column:keycloak_user_id;type:uuid;not null"`
+	OrgID          string    `json:"org_id" gorm:"column:org_id;default:default"`
+	WordID         uint      `json:"word_id" gorm:"not null"`
 	IsCorrect    bool      `json:"is_correct"`
 	Confidence   int       `json:"confidence" gorm:"default:3"` // 1-5 scale
 	StudyMode    string    `json:"study_mode" gorm:"not null"`  // "korean", "english", etc.
@@ -172,8 +169,7 @@ type WordStudyRecord struct {
 	CreatedAt    time.Time `json:"created_at"`
 	
 	// Relations
-	User User `json:"user"`
-	Word Word `json:"word"`
+	Word Word `json:"word"` // User relation removed due to Keycloak migration
 }
 
 // Admin represents an administrator account
@@ -228,7 +224,8 @@ type WordMetadata struct {
 // LearningStat represents enhanced learning statistics
 type LearningStat struct {
 	ID               uint       `json:"id" gorm:"primaryKey"`
-	UserID           uint       `json:"user_id" gorm:"not null"`
+	KeycloakUserID   string     `json:"keycloak_user_id" gorm:"column:keycloak_user_id;type:uuid;not null"`
+	OrgID            string     `json:"org_id" gorm:"column:org_id;default:default"`
 	WordID           uint       `json:"word_id" gorm:"not null"`
 	TotalReviews     int        `json:"total_reviews" gorm:"default:0"`
 	CorrectReviews   int        `json:"correct_reviews" gorm:"default:0"`
@@ -246,8 +243,7 @@ type LearningStat struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 	
 	// Relations
-	User User `json:"user"`
-	Word Word `json:"word"`
+	Word Word `json:"word"` // User relation removed due to Keycloak migration
 }
 
 // MigrationLog tracks database migrations

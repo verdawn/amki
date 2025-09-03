@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"time"
 
+	"amki-backend/database"
+	"amki-backend/models"
 	"amki-backend/services"
 	"github.com/gin-gonic/gin"
 )
@@ -23,13 +25,19 @@ func NewEnhancedStudyController() *EnhancedStudyController {
 
 // GetDueWords returns words that are due for review
 func (sc *EnhancedStudyController) GetDueWords(c *gin.Context) {
-	userID, exists := c.Get("user_id")
+	userIDInterface, exists := c.Get("user_id")
 	if !exists {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
 		return
 	}
 
-	uid := userID.(uint)
+	userID, ok := userIDInterface.(string)
+	if !ok || userID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		return
+	}
+
+	orgID, _ := c.Get("org_id")
 	
 	// Get limit from query params (default 20)
 	limitStr := c.DefaultQuery("limit", "20")
@@ -38,16 +46,35 @@ func (sc *EnhancedStudyController) GetDueWords(c *gin.Context) {
 		limit = 20
 	}
 
-	words, err := sc.spacedRepetitionService.GetDueWords(uid, limit)
+	// Use regular database query instead of enhanced service for now
+	var userWords []models.UserWord
+	err = database.DB.Where("keycloak_user_id = ? AND org_id = ? AND next_review <= ?", userID, orgID, time.Now()).
+		Preload("Word").
+		Limit(limit).
+		Find(&userWords).Error
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get due words", "details": err.Error()})
 		return
 	}
 
+	// Format response similar to regular study controller
+	var words []gin.H
+	for _, userWord := range userWords {
+		words = append(words, gin.H{
+			"id":          userWord.Word.ID,
+			"word":        userWord.Word.Word,
+			"korean_def":  userWord.Word.KoreanDef,
+			"english_def": userWord.Word.EnglishDef,
+			"due_date":    userWord.NextReview,
+			"familiarity": userWord.Familiarity,
+		})
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"words": words,
-		"count": len(words),
-		"limit": limit,
+		"words":     words,
+		"count":     len(words),
+		"limit":     limit,
+		"total_due": len(userWords),
 	})
 }
 
@@ -72,10 +99,14 @@ func (sc *EnhancedStudyController) SubmitStudyResult(c *gin.Context) {
 		return
 	}
 
+	// Get org_id from context
+	orgID, _ := c.Get("org_id")
+	
 	// Convert to service request
 	studyRequest := services.StudySessionRequest{
-		UserID:       userID.(uint),
-		WordID:       request.WordID,
+		KeycloakUserID: userID.(string),
+		OrgID:          orgID.(string),
+		WordID:         request.WordID,
 		IsCorrect:    request.IsCorrect,
 		Confidence:   request.Confidence,
 		StudyMode:    request.StudyMode,
@@ -93,16 +124,48 @@ func (sc *EnhancedStudyController) SubmitStudyResult(c *gin.Context) {
 
 // GetUserStatistics returns comprehensive learning statistics for the user
 func (sc *EnhancedStudyController) GetUserStatistics(c *gin.Context) {
-	userID, exists := c.Get("user_id")
+	userIDInterface, exists := c.Get("user_id")
 	if !exists {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
 		return
 	}
 
-	stats, err := sc.spacedRepetitionService.GetUserStatistics(userID.(uint))
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get statistics", "details": err.Error()})
+	userID, ok := userIDInterface.(string)
+	if !ok || userID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
 		return
+	}
+
+	orgID, _ := c.Get("org_id")
+
+	// Use database queries to get statistics
+	var totalWords int64
+	var studiedWords int64
+	var masteredWords int64
+
+	database.DB.Model(&models.UserWord{}).Where("keycloak_user_id = ? AND org_id = ?", userID, orgID).Count(&totalWords)
+	database.DB.Model(&models.UserWord{}).Where("keycloak_user_id = ? AND org_id = ? AND review_count > 0", userID, orgID).Count(&studiedWords)
+	database.DB.Model(&models.UserWord{}).Where("keycloak_user_id = ? AND org_id = ? AND familiarity >= 5", userID, orgID).Count(&masteredWords)
+
+	// Calculate progress rate
+	var progressRate float64
+	if totalWords > 0 {
+		progressRate = float64(studiedWords) / float64(totalWords) * 100
+	}
+
+	// Get weekly activity
+	weekAgo := time.Now().AddDate(0, 0, -7)
+	var weeklyStudyCount int64
+	database.DB.Model(&models.UserWord{}).Where("keycloak_user_id = ? AND org_id = ? AND last_reviewed >= ?", userID, orgID, weekAgo).Count(&weeklyStudyCount)
+
+	stats := gin.H{
+		"total_words":     totalWords,
+		"studied_words":   studiedWords,
+		"mastered_words":  masteredWords,
+		"progress_rate":   progressRate,
+		"weekly_activity": weeklyStudyCount,
+		"accuracy_rate":   0.0, // TODO: Calculate from study sessions
+		"daily_streak":    0,   // TODO: Calculate daily streak
 	}
 
 	c.JSON(http.StatusOK, stats)

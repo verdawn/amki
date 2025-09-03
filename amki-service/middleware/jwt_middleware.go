@@ -110,11 +110,6 @@ func JWTMiddleware() gin.HandlerFunc {
 			userID = claims.ID // JTI from RegisteredClaims
 		}
 		
-		// For kyusik.shin, use the provided UUID
-		if claims.PreferredName == "kyusik.shin" {
-			userID = "f6487992-886d-464e-9925-2f79fd92c1ca"
-		}
-		
 		// Log successful JWT authentication
 		utils.LogJWTAuth(userID, claims.PreferredName, claims.OrgId, true)
 		
@@ -278,9 +273,6 @@ func OptionalJWTMiddleware() gin.HandlerFunc {
 					userID := claims.Subject
 					if userID == "" {
 						userID = claims.ID
-					}
-					if claims.PreferredName == "kyusik.shin" {
-						userID = "f6487992-886d-464e-9925-2f79fd92c1ca"
 					}
 					c.Set("user_id", userID)
 					c.Set("username", claims.PreferredName)

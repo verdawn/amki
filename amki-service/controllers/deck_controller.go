@@ -29,13 +29,15 @@ func CreateDeck(c *gin.Context) {
 		return
 	}
 
-	userID, _ := c.Get("user_id")
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
 
 	deck := models.Deck{
-		UserID:      userID.(uint),
-		Name:        req.Name,
-		Description: req.Description,
-		IsPublic:    req.IsPublic,
+		KeycloakUserID: keycloakUserID.(string),
+		OrgID:          orgID.(string),
+		Name:           req.Name,
+		Description:    req.Description,
+		IsPublic:       req.IsPublic,
 	}
 
 	if err := database.DB.Create(&deck).Error; err != nil {
@@ -48,26 +50,27 @@ func CreateDeck(c *gin.Context) {
 
 // GetDecks returns all decks for the current user (own decks + added public decks)
 func GetDecks(c *gin.Context) {
-	userID, _ := c.Get("user_id")
-	log.Printf("GetDecks called for user_id: %v", userID)
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
+	log.Printf("GetDecks called for keycloak_user_id: %v", keycloakUserID)
 
 	// Get user's own decks
 	var ownDecks []models.Deck
-	if err := database.DB.Where("user_id = ?", userID).Find(&ownDecks).Error; err != nil {
+	if err := database.DB.Where("keycloak_user_id = ? AND org_id = ?", keycloakUserID, orgID).Find(&ownDecks).Error; err != nil {
 		log.Printf("Error fetching own decks: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch own decks"})
 		return
 	}
-	log.Printf("Found %d own decks for user %v", len(ownDecks), userID)
+	log.Printf("Found %d own decks for user %v", len(ownDecks), keycloakUserID)
 
 	// Get public decks added by user
 	var userDecks []models.UserDeck
-	if err := database.DB.Where("user_id = ?", userID).Preload("Deck").Preload("Deck.User").Find(&userDecks).Error; err != nil {
+	if err := database.DB.Where("keycloak_user_id = ? AND org_id = ?", keycloakUserID, orgID).Preload("Deck").Find(&userDecks).Error; err != nil {
 		log.Printf("Error fetching added decks: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch added decks"})
 		return
 	}
-	log.Printf("Found %d user decks for user %v", len(userDecks), userID)
+	log.Printf("Found %d user decks for user %v", len(userDecks), keycloakUserID)
 
 	// Combine results
 	allDecks := make([]gin.H, 0, len(ownDecks)+len(userDecks))
@@ -83,7 +86,8 @@ func GetDecks(c *gin.Context) {
 			"name":        deck.Name,
 			"description": deck.Description,
 			"is_public":   deck.IsPublic,
-			"user_id":     deck.UserID,
+			"keycloak_user_id": deck.KeycloakUserID,
+			"org_id":           deck.OrgID,
 			"created_at":  deck.CreatedAt,
 			"updated_at":  deck.UpdatedAt,
 			"word_count":  wordCount,
@@ -103,13 +107,14 @@ func GetDecks(c *gin.Context) {
 			"name":        userDeck.Deck.Name,
 			"description": userDeck.Deck.Description,
 			"is_public":   userDeck.Deck.IsPublic,
-			"user_id":     userDeck.Deck.UserID,
+			"keycloak_user_id": userDeck.Deck.KeycloakUserID,
+			"org_id":           userDeck.Deck.OrgID,
 			"created_at":  userDeck.Deck.CreatedAt,
 			"updated_at":  userDeck.Deck.UpdatedAt,
 			"added_at":    userDeck.AddedAt,
 			"word_count":  wordCount,
 			"is_own":      false,
-			"original_creator": userDeck.Deck.User.Username,
+			"original_creator": "",
 		})
 	}
 
@@ -118,7 +123,8 @@ func GetDecks(c *gin.Context) {
 
 // GetDeck returns a specific deck with its words
 func GetDeck(c *gin.Context) {
-	userID, _ := c.Get("user_id")
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
 	deckIDStr := c.Param("id")
 	
 	deckID, err := strconv.Atoi(deckIDStr)
@@ -132,7 +138,7 @@ func GetDeck(c *gin.Context) {
 	var isAdded bool = false
 
 	// Check if it's user's own deck
-	if err := database.DB.Where("id = ? AND user_id = ?", deckID, userID).
+	if err := database.DB.Where("id = ? AND keycloak_user_id = ? AND org_id = ?", deckID, keycloakUserID, orgID).
 		Preload("DeckWords").
 		Preload("DeckWords.Word").
 		Preload("DeckWords.Word.Synonyms").
@@ -143,7 +149,7 @@ func GetDeck(c *gin.Context) {
 	} else {
 		// Check if it's a public deck added by user
 		var userDeck models.UserDeck
-		if err := database.DB.Where("user_id = ? AND deck_id = ?", userID, deckID).First(&userDeck).Error; err == nil {
+		if err := database.DB.Where("keycloak_user_id = ? AND deck_id = ? AND org_id = ?", keycloakUserID, deckID, orgID).First(&userDeck).Error; err == nil {
 			// User has added this public deck, load it
 			if err := database.DB.Where("id = ? AND is_public = ?", deckID, true).
 				Preload("DeckWords").
@@ -168,7 +174,8 @@ func GetDeck(c *gin.Context) {
 		"name":        deck.Name,
 		"description": deck.Description,
 		"is_public":   deck.IsPublic,
-		"user_id":     deck.UserID,
+		"keycloak_user_id": deck.KeycloakUserID,
+		"org_id":           deck.OrgID,
 		"created_at":  deck.CreatedAt,
 		"updated_at":  deck.UpdatedAt,
 		"deck_words":  deck.DeckWords,
@@ -176,8 +183,9 @@ func GetDeck(c *gin.Context) {
 		"is_added":    isAdded,
 	}
 
-	if isAdded && deck.User.Username != "" {
-		response["original_creator"] = deck.User.Username
+	// TODO: Get original creator username from Keycloak if needed
+	if isAdded {
+		response["original_creator"] = ""
 	}
 
 	c.JSON(http.StatusOK, response)
@@ -185,7 +193,8 @@ func GetDeck(c *gin.Context) {
 
 // AddWordToDeck adds a word to a deck
 func AddWordToDeck(c *gin.Context) {
-	userID, _ := c.Get("user_id")
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
 	deckIDStr := c.Param("id")
 	
 	deckID, err := strconv.Atoi(deckIDStr)
@@ -202,7 +211,7 @@ func AddWordToDeck(c *gin.Context) {
 
 	// Verify deck belongs to user
 	var deck models.Deck
-	if err := database.DB.Where("id = ? AND user_id = ?", deckID, userID).First(&deck).Error; err != nil {
+	if err := database.DB.Where("id = ? AND keycloak_user_id = ? AND org_id = ?", deckID, keycloakUserID, orgID).First(&deck).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Deck not found"})
 		return
 	}
@@ -237,7 +246,8 @@ func AddWordToDeck(c *gin.Context) {
 
 // RemoveWordFromDeck removes a word from a deck
 func RemoveWordFromDeck(c *gin.Context) {
-	userID, _ := c.Get("user_id")
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
 	deckIDStr := c.Param("id")
 	wordIDStr := c.Param("word_id")
 	
@@ -255,7 +265,7 @@ func RemoveWordFromDeck(c *gin.Context) {
 
 	// Verify deck belongs to user
 	var deck models.Deck
-	if err := database.DB.Where("id = ? AND user_id = ?", deckID, userID).First(&deck).Error; err != nil {
+	if err := database.DB.Where("id = ? AND keycloak_user_id = ? AND org_id = ?", deckID, keycloakUserID, orgID).First(&deck).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Deck not found"})
 		return
 	}
@@ -271,7 +281,8 @@ func RemoveWordFromDeck(c *gin.Context) {
 
 // DeleteDeck deletes a deck
 func DeleteDeck(c *gin.Context) {
-	userID, _ := c.Get("user_id")
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
 	deckIDStr := c.Param("id")
 	
 	deckID, err := strconv.Atoi(deckIDStr)
@@ -281,7 +292,7 @@ func DeleteDeck(c *gin.Context) {
 	}
 
 	// Verify deck belongs to user and delete it
-	if err := database.DB.Where("id = ? AND user_id = ?", deckID, userID).Delete(&models.Deck{}).Error; err != nil {
+	if err := database.DB.Where("id = ? AND keycloak_user_id = ? AND org_id = ?", deckID, keycloakUserID, orgID).Delete(&models.Deck{}).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Deck not found"})
 		return
 	}
@@ -294,59 +305,51 @@ func GetPublicDecks(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
 	search := c.Query("search")
-	category := c.Query("category")
 
 	offset := (page - 1) * limit
 
+	// Only show public decks (created by admin)
 	query := database.DB.Model(&models.Deck{}).Where("is_public = ?", true)
 	
 	// Apply search filter
 	if search != "" {
 		query = query.Where("name LIKE ? OR description LIKE ?", "%"+search+"%", "%"+search+"%")
 	}
-	
-	// Apply category filter if needed (could be added later)
-	if category != "" {
-		// TODO: Implement category filtering based on deck content
-	}
 
 	var total int64
 	query.Count(&total)
 
 	var decks []models.Deck
-	if err := query.Preload("User").Preload("DeckWords.Word").
-		Order("created_at DESC").
+	if err := query.Order("created_at DESC").
 		Offset(offset).Limit(limit).Find(&decks).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch public decks"})
 		return
 	}
 
-	// Add statistics for each deck
-	var decksWithStats []gin.H
+	// Return simple deck info for users
+	var publicDecks []gin.H
 	for _, deck := range decks {
-		// Get deck statistics (similar to admin API but for public view)
-		wordCount := len(deck.DeckWords)
+		// Get word count for this deck
+		var wordCount int64
+		database.DB.Model(&models.DeckWord{}).Where("deck_id = ?", deck.ID).Count(&wordCount)
+		
+		// Count how many users have copied this public deck
 		var usageCount int64
-		// Count how many users have added this public deck
 		database.DB.Model(&models.UserDeck{}).Where("deck_id = ?", deck.ID).Count(&usageCount)
 
-		deckWithStats := gin.H{
+		publicDeck := gin.H{
 			"id":          deck.ID,
 			"name":        deck.Name,
 			"description": deck.Description,
-			"is_public":   deck.IsPublic,
-			"created_at":  deck.CreatedAt,
-			"updated_at":  deck.UpdatedAt,
-			"creator":     deck.User.Username,
 			"word_count":  wordCount,
 			"usage_count": usageCount,
-			"deck_words":  deck.DeckWords,
+			"created_at":  deck.CreatedAt,
 		}
-		decksWithStats = append(decksWithStats, deckWithStats)
+		publicDecks = append(publicDecks, publicDeck)
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"decks": decksWithStats,
+		"decks": publicDecks,
 		"total": total,
 		"page":  page,
 		"limit": limit,
@@ -358,9 +361,10 @@ type CopyDeckRequest struct {
 	Description string `json:"description"`
 }
 
-// AddPublicDeckToUser adds a public deck to user's deck collection
+// AddPublicDeckToUser copies a public deck to user's personal deck collection
 func AddPublicDeckToUser(c *gin.Context) {
-	userID, _ := c.Get("user_id")
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
 	deckIDStr := c.Param("id")
 	
 	deckID, err := strconv.Atoi(deckIDStr)
@@ -371,77 +375,128 @@ func AddPublicDeckToUser(c *gin.Context) {
 
 	// Verify the deck is public
 	var publicDeck models.Deck
-	if err := database.DB.Preload("User").Where("id = ? AND is_public = ?", deckID, true).First(&publicDeck).Error; err != nil {
+	if err := database.DB.Where("id = ? AND is_public = ?", deckID, true).First(&publicDeck).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Public deck not found"})
 		return
 	}
 
-	// Check if user already added this deck
-	var existingUserDeck models.UserDeck
-	if err := database.DB.Where("user_id = ? AND deck_id = ?", userID, deckID).First(&existingUserDeck).Error; err == nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "Deck already added to your collection"})
+	// Get custom name/description from request (optional)
+	var req CopyDeckRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		// If no custom name provided, use original name
+		req.Name = publicDeck.Name + " (Copy)"
+		req.Description = publicDeck.Description
+	}
+
+	// Create a new personal deck for the user
+	newDeck := models.Deck{
+		KeycloakUserID: keycloakUserID.(string),
+		OrgID:         orgID.(string),
+		Name:          req.Name,
+		Description:   req.Description,
+		IsPublic:      false, // User's deck is always private
+		CreatedAt:     time.Now(),
+		UpdatedAt:     time.Now(),
+	}
+
+	// Create the new deck
+	if err := database.DB.Create(&newDeck).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create personal deck"})
 		return
 	}
 
-	// Add deck to user's collection
-	userDeck := models.UserDeck{
-		UserID:  userID.(uint),
-		DeckID:  uint(deckID),
-		AddedAt: time.Now(),
-	}
-
-	if err := database.DB.Create(&userDeck).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to add deck to collection"})
-		return
-	}
-
-	// Get all words from the deck
-	var deckWords []models.DeckWord
-	if err := database.DB.Where("deck_id = ?", deckID).Find(&deckWords).Error; err != nil {
-		log.Printf("Failed to fetch deck words: %v", err)
+	// Copy all words from public deck to the new personal deck
+	var publicDeckWords []models.DeckWord
+	if err := database.DB.Where("deck_id = ?", deckID).Find(&publicDeckWords).Error; err != nil {
+		log.Printf("Failed to fetch public deck words: %v", err)
 	} else {
-		// Add each word to user's word collection if not already exists
-		for _, deckWord := range deckWords {
-			var existingUserWord models.UserWord
-			if err := database.DB.Where("user_id = ? AND word_id = ?", userID, deckWord.WordID).First(&existingUserWord).Error; err != nil {
-				// Word doesn't exist for this user, add it
-				now := time.Now()
+		// Prepare word IDs for batch operations
+		wordIDs := make([]uint, len(publicDeckWords))
+		for i, publicWord := range publicDeckWords {
+			wordIDs[i] = publicWord.WordID
+		}
+
+		// Get existing user words in one query to avoid N+1 problem
+		var existingUserWords []models.UserWord
+		if len(wordIDs) > 0 {
+			database.DB.Where("keycloak_user_id = ? AND org_id = ? AND word_id IN ?", keycloakUserID, orgID, wordIDs).Find(&existingUserWords)
+		}
+		
+		// Create a map of existing user word IDs for quick lookup
+		existingWordMap := make(map[uint]bool)
+		for _, userWord := range existingUserWords {
+			existingWordMap[userWord.WordID] = true
+		}
+
+		// Prepare batch operations
+		var newDeckWords []models.DeckWord
+		var newUserWords []models.UserWord
+		now := time.Now()
+
+		// Copy each word to the new deck and prepare user words
+		for _, publicWord := range publicDeckWords {
+			// Add to deck
+			newDeckWord := models.DeckWord{
+				DeckID:    newDeck.ID,
+				WordID:    publicWord.WordID,
+				Order:     publicWord.Order,
+				CreatedAt: now,
+			}
+			newDeckWords = append(newDeckWords, newDeckWord)
+
+			// Add to user collection only if not already exists
+			if !existingWordMap[publicWord.WordID] {
 				userWord := models.UserWord{
-					UserID:      userID.(uint),
-					WordID:      deckWord.WordID,
-					Familiarity: 0,
-					NextReview:  &now,
-					ReviewCount: 0,
-					CreatedAt:   now,
-					UpdatedAt:   now,
+					KeycloakUserID: keycloakUserID.(string),
+					OrgID:          orgID.(string),
+					WordID:         publicWord.WordID,
+					Familiarity:    0,
+					NextReview:     &now,
+					ReviewCount:    0,
+					CreatedAt:      now,
+					UpdatedAt:      now,
 				}
-				if err := database.DB.Create(&userWord).Error; err != nil {
-					log.Printf("Failed to add word %d to user %d: %v", deckWord.WordID, userID, err)
-				}
+				newUserWords = append(newUserWords, userWord)
+			}
+		}
+
+		// Batch insert deck words
+		if len(newDeckWords) > 0 {
+			if err := database.DB.Create(&newDeckWords).Error; err != nil {
+				log.Printf("Failed to copy words to new deck: %v", err)
+			}
+		}
+
+		// Batch insert new user words
+		if len(newUserWords) > 0 {
+			if err := database.DB.Create(&newUserWords).Error; err != nil {
+				log.Printf("Failed to add words to user collection: %v", err)
 			}
 		}
 	}
 
 	// Get word count for response
 	var wordCount int64
-	database.DB.Model(&models.DeckWord{}).Where("deck_id = ?", deckID).Count(&wordCount)
+	database.DB.Model(&models.DeckWord{}).Where("deck_id = ?", newDeck.ID).Count(&wordCount)
 
 	c.JSON(http.StatusCreated, gin.H{
-		"message": "Deck added to your collection successfully",
+		"message": "Public deck copied to your personal collection successfully",
 		"deck": gin.H{
-			"id":               publicDeck.ID,
-			"name":             publicDeck.Name,
-			"description":      publicDeck.Description,
+			"id":               newDeck.ID,
+			"name":             newDeck.Name,
+			"description":      newDeck.Description,
 			"word_count":       wordCount,
-			"original_creator": publicDeck.User.Username,
-			"added_at":         userDeck.AddedAt,
+			"is_public":        false,
+			"original_deck_id": publicDeck.ID,
+			"created_at":       newDeck.CreatedAt,
 		},
 	})
 }
 
 // RemovePublicDeckFromUser removes a public deck from user's collection
 func RemovePublicDeckFromUser(c *gin.Context) {
-	userID, _ := c.Get("user_id")
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
 	deckIDStr := c.Param("id")
 	
 	deckID, err := strconv.Atoi(deckIDStr)
@@ -451,7 +506,7 @@ func RemovePublicDeckFromUser(c *gin.Context) {
 	}
 
 	// Remove deck from user's collection
-	if err := database.DB.Where("user_id = ? AND deck_id = ?", userID, deckID).Delete(&models.UserDeck{}).Error; err != nil {
+	if err := database.DB.Where("keycloak_user_id = ? AND deck_id = ? AND org_id = ?", keycloakUserID, deckID, orgID).Delete(&models.UserDeck{}).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Deck not found in your collection"})
 		return
 	}

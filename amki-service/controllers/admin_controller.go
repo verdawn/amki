@@ -840,7 +840,7 @@ func GetAllDecks(c *gin.Context) {
 			"is_public":   deck.IsPublic,
 			"created_at":  deck.CreatedAt,
 			"updated_at":  deck.UpdatedAt,
-			"user":        deck.User,
+			"creator":     "", // TODO: Get creator from Keycloak
 			"deck_words":  deck.DeckWords,
 			"stats": gin.H{
 				"total_words":         totalWords,
@@ -875,12 +875,17 @@ func CreatePublicDeck(c *gin.Context) {
 		return
 	}
 
-	// Create deck with admin as creator (using UserID 0 to indicate admin-created)
+	// Get admin user ID from context
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
+
+	// Create deck with admin as creator
 	deck := models.Deck{
-		UserID:      0, // Admin-created decks use UserID 0
-		Name:        req.Name,
-		Description: req.Description,
-		IsPublic:    true,
+		KeycloakUserID: keycloakUserID.(string),
+		OrgID:          orgID.(string),
+		Name:           req.Name,
+		Description:    req.Description,
+		IsPublic:       true,
 	}
 
 	if err := database.DB.Create(&deck).Error; err != nil {
@@ -1050,15 +1055,17 @@ func CloneDeck(c *gin.Context) {
 		return
 	}
 
-	// Get admin ID from context
-	adminID, _ := c.Get("admin_id")
+	// Get admin user ID from context
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
 
 	// Create new deck
 	newDeck := models.Deck{
-		UserID:      adminID.(uint),
-		Name:        req.Name,
-		Description: req.Description,
-		IsPublic:    false, // Start as private
+		KeycloakUserID: keycloakUserID.(string),
+		OrgID:          orgID.(string),
+		Name:           req.Name,
+		Description:    req.Description,
+		IsPublic:       false, // Start as private
 	}
 
 	if err := database.DB.Create(&newDeck).Error; err != nil {
@@ -1183,13 +1190,18 @@ func CreatePublicDeckFromFile(c *gin.Context) {
 		return
 	}
 
+	// Get admin user ID from context
+	keycloakUserID, _ := c.Get("user_id")
+	orgID, _ := c.Get("org_id")
+
 	// Create deck
 	deck := models.Deck{
-		UserID:      0, // Admin-created decks use UserID 0
-		Name:        req.Name,
-		Description: req.Description,
-		IsPublic:    true,
-		Hash:        hashValue,
+		KeycloakUserID: keycloakUserID.(string),
+		OrgID:          orgID.(string),
+		Name:           req.Name,
+		Description:    req.Description,
+		IsPublic:       true,
+		Hash:           hashValue,
 	}
 
 	if err := database.DB.Create(&deck).Error; err != nil {
